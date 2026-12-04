@@ -7149,6 +7149,9 @@
       const a = document.getElementById('psFab'), b = document.getElementById('psaFab');
       if (a) { a.classList.toggle('hidden', n === 0); a.innerText = 'IN ' + n + ' CHUYẾN ĐÃ CHỌN'; }
       if (b) { b.classList.toggle('hidden', m === 0); b.innerText = 'IN LẠI ' + m + ' PHIẾU ĐÃ LƯU'; }
+      const xa = document.getElementById('psXls'), xb = document.getElementById('psaXls');
+      if (xa) { xa.classList.toggle('hidden', n === 0); xa.innerText = 'XUẤT EXCEL ' + n + ' CHUYẾN'; }
+      if (xb) { xb.classList.toggle('hidden', m === 0); xb.innerText = 'XUẤT EXCEL ' + m + ' PHIẾU ĐÃ LƯU'; }
     }
 
     // Phiếu: mỗi cửa hàng 1 dòng. Chỉ in SỐ LƯỢNG kho giao theo từng loại rổ (đỏ/nâu) + tổng; cột "cần thu" và "CH trả" để trống cho
@@ -7514,9 +7517,6 @@
       return { from: document.getElementById('drFrom').value, to: document.getElementById('drTo').value };
     }
 
-      const xa = document.getElementById('psXls'), xb = document.getElementById('psaXls');
-      if (xa) { xa.classList.toggle('hidden', n === 0); xa.innerText = 'XUẤT EXCEL ' + n + ' CHUYẾN'; }
-      if (xb) { xb.classList.toggle('hidden', m === 0); xb.innerText = 'XUẤT EXCEL ' + m + ' PHIẾU ĐÃ LƯU'; }
     function loadDayReport() {
       const r = drRange();
       const box = document.getElementById('dayReportResult');
