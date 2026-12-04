@@ -7362,12 +7362,13 @@
       usedNames[name] = true;
       const ws = wb.addWorksheet(name, { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
         margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 }, horizontalCentered: true }, views: [{ showGridLines: false }] });
-      [3.8, 3.9, 16.4, 31.1, 9.3, 5.6, 5.6, 5.6, 5.4, 5.4, 5.4, 5.4, 5.9].forEach(function(w, i) { ws.getColumn(i + 1).width = w; });
+      [3.8, 3.9, 22, 22, 9.3, 5.6, 5.6, 5.6, 5.4, 5.4, 5.4, 5.4, 5.9].forEach(function(w, i) { ws.getColumn(i + 1).width = w; });
       const thin = { style: 'thin', color: { argb: 'FF000000' } };
       const box = { top: thin, left: thin, bottom: thin, right: thin };
       const put = function(addr, v, o) { const c = (typeof addr === 'string') ? ws.getCell(addr) : addr; c.value = v; if (o) Object.assign(c, o); return c; };
       const A = function(h, v, wrap) { return { h: h, v: v || 'middle', wrap: !!wrap }; };
       const al = function(h, wrap) { return { horizontal: h, vertical: 'middle', wrapText: !!wrap }; };
+      const poLines = function(s) { return String(s || '').split(/[,;\s]+/).filter(Boolean).join(String.fromCharCode(10)); };   // mỗi số đơn hàng (DO) 1 dòng
 
       // đầu phiếu: logo chữ SAMSUNG SDS (góc trái) + tên kho (góc phải), tên phiếu, thông tin chuyến
       ws.getRow(1).height = 26;
@@ -7408,12 +7409,15 @@
         });
         const nau = q.BAS_BR || 0, do_ = q.BAS_RE || 0, total = nau + do_ + tote + other;
         sum[6] += nau; sum[7] += do_; sum[11] += tote; sum[12] += other; sum[13] += total;
-        ws.getRow(r).height = 36.6; ws.getRow(r + 1).height = 33.6;
+        // Chiều cao tối thiểu 46 (cố định, chừa chỗ đóng mộc ở cột Mã CH), nhiều đơn hàng hơn thì tăng theo (mỗi DO 1 dòng ~9,5)
+        const hLines = function(s) { return Math.max(1, poLines(s).split(String.fromCharCode(10)).filter(Boolean).length); };
+        ws.getRow(r).height = Math.max(46, (hLines(st.poChill) + 0) * 9.5 + 6);
+        ws.getRow(r + 1).height = Math.max(46, (hLines(st.poFrozen) + 0) * 9.5 + 6);
         ws.mergeCells('B' + r + ':B' + (r + 1)); put('B' + r, i + 1, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center') });
         put('C' + r, st.id, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center', true) });
         put('C' + (r + 1), '(Ký xác nhận)', { font: { name: 'Calibri', size: 8 }, alignment: al('center', true) });
-        put('D' + r, 'Chill: ' + (st.poChill || ''), { font: { name: 'Calibri', size: 8 }, alignment: { vertical: 'top', wrapText: true } });
-        put('D' + (r + 1), 'Frozen: ' + (st.poFrozen || ''), { font: { name: 'Calibri', size: 8 }, alignment: { vertical: 'top', wrapText: true } });
+        put('D' + r, 'Chill: ' + poLines(st.poChill), { font: { name: 'Calibri', size: 7 }, alignment: { vertical: 'top', wrapText: true } });
+        put('D' + (r + 1), 'Frozen: ' + poLines(st.poFrozen), { font: { name: 'Calibri', size: 7 }, alignment: { vertical: 'top', wrapText: true } });
         put('E' + r, 'SL Kho giao', { font: f9 });
         put('E' + (r + 1), 'SL CH trả', { font: f9 });
         const vals = [nau || '', do_ || '', '', '', '', tote || '', other || '', total];
