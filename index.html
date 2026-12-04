@@ -7410,10 +7410,10 @@
         sum[6] += nau; sum[7] += do_; sum[11] += tote; sum[12] += other; sum[13] += total;
         ws.getRow(r).height = 36.6; ws.getRow(r + 1).height = 33.6;
         ws.mergeCells('B' + r + ':B' + (r + 1)); put('B' + r, i + 1, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center') });
-        put('C' + r, st.id + (st.name ? '\n' + st.name : ''), { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center', true) });
+        put('C' + r, st.id, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center', true) });
         put('C' + (r + 1), '(Ký xác nhận)', { font: { name: 'Calibri', size: 8 }, alignment: al('center', true) });
-        put('D' + r, 'Chill: ', { font: { name: 'Calibri', size: 8 }, alignment: { vertical: 'top', wrapText: true } });
-        put('D' + (r + 1), 'Frozen: ', { font: { name: 'Calibri', size: 8 }, alignment: { vertical: 'top', wrapText: true } });
+        put('D' + r, 'Chill: ' + (st.poChill || ''), { font: { name: 'Calibri', size: 8 }, alignment: { vertical: 'top', wrapText: true } });
+        put('D' + (r + 1), 'Frozen: ' + (st.poFrozen || ''), { font: { name: 'Calibri', size: 8 }, alignment: { vertical: 'top', wrapText: true } });
         put('E' + r, 'SL Kho giao', { font: f9 });
         put('E' + (r + 1), 'SL CH trả', { font: f9 });
         const vals = [nau || '', do_ || '', '', '', '', tote || '', other || '', total];
