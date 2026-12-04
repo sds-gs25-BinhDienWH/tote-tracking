@@ -7365,7 +7365,7 @@
       [3.8, 3.9, 16.4, 31.1, 9.3, 5.6, 5.6, 5.6, 5.4, 5.4, 5.4, 5.4, 5.9].forEach(function(w, i) { ws.getColumn(i + 1).width = w; });
       const thin = { style: 'thin', color: { argb: 'FF000000' } };
       const box = { top: thin, left: thin, bottom: thin, right: thin };
-      const put = function(addr, v, o) { const c = ws.getCell(addr); c.value = v; if (o) Object.assign(c, o); return c; };
+      const put = function(addr, v, o) { const c = (typeof addr === 'string') ? ws.getCell(addr) : addr; c.value = v; if (o) Object.assign(c, o); return c; };
       const A = function(h, v, wrap) { return { h: h, v: v || 'middle', wrap: !!wrap }; };
       const al = function(h, wrap) { return { horizontal: h, vertical: 'middle', wrapText: !!wrap }; };
 
