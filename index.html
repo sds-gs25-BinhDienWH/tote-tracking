@@ -1820,7 +1820,9 @@
 
           <!-- Nút in nổi: luôn nằm góc dưới bên phải khi cuộn danh sách dài, khỏi kéo lên kéo xuống -->
           <div class="ps-fab-box">
+            <button id="psaXls" class="btn ps-fab hidden" onclick="exportArchivedSlipsExcel()"></button>
             <button id="psaFab" class="btn ps-fab hidden" onclick="printArchivedSlips()"></button>
+            <button id="psXls" class="btn ps-fab hidden" onclick="exportSelectedSlipsExcel()"></button>
             <button id="psFab" class="btn ps-fab hidden" onclick="printSelectedSlips()"></button>
           </div>
         </div>
@@ -1833,9 +1835,7 @@
           <div id="drKindChips" class="dr-chips hidden"></div>
           <div class="export-row">
             <button class="btn-icon" data-i18n-title="refreshBtn" title="Làm mới" onclick="refreshClick(this, loadDayReport)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
-            <button id="psaXls" class="btn ps-fab hidden" onclick="exportArchivedSlipsExcel()"></button>
             <button id="drExportBtn" class="btn-export" onclick="exportDayReport()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3" fill="#1D6F42"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><span data-i18n="drExport">Tải tồn kho</span></button>
-            <button id="psXls" class="btn ps-fab hidden" onclick="exportSelectedSlipsExcel()"></button>
           </div>
           <div id="dayReportResult"></div>
         </div>
