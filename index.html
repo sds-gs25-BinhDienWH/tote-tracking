@@ -1833,7 +1833,9 @@
           <div id="drKindChips" class="dr-chips hidden"></div>
           <div class="export-row">
             <button class="btn-icon" data-i18n-title="refreshBtn" title="Làm mới" onclick="refreshClick(this, loadDayReport)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+            <button id="psaXls" class="btn ps-fab hidden" onclick="exportArchivedSlipsExcel()"></button>
             <button id="drExportBtn" class="btn-export" onclick="exportDayReport()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3" fill="#1D6F42"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><span data-i18n="drExport">Tải tồn kho</span></button>
+            <button id="psXls" class="btn ps-fab hidden" onclick="exportSelectedSlipsExcel()"></button>
           </div>
           <div id="dayReportResult"></div>
         </div>
@@ -7373,6 +7375,9 @@
       return { from: document.getElementById('drFrom').value, to: document.getElementById('drTo').value };
     }
 
+      const xa = document.getElementById('psXls'), xb = document.getElementById('psaXls');
+      if (xa) { xa.classList.toggle('hidden', n === 0); xa.innerText = 'XUẤT EXCEL ' + n + ' CHUYẾN'; }
+      if (xb) { xb.classList.toggle('hidden', m === 0); xb.innerText = 'XUẤT EXCEL ' + m + ' PHIẾU ĐÃ LƯU'; }
     function loadDayReport() {
       const r = drRange();
       const box = document.getElementById('dayReportResult');
@@ -7559,6 +7564,145 @@
 
       google.script.run
         .withSuccessHandler(renderAbnormalSummary)
+    // ---- Xuất BIÊN BẢN BÀN GIAO ra Excel (bố cục theo file mẫu template.xlsx: mỗi chuyến 1 sheet, A4 dọc, mỗi cửa hàng 2 dòng "SL Kho giao" / "SL CH trả") ----
+    // Cần ExcelJS (SheetJS bản miễn phí không tô viền/gộp ô đẹp được); tải lần đầu khi bấm nút. Cột đơn hàng (Chill/Frozen) và các khay JBF/HCT/HĐ/Khác để trống điền tay.
+    let exceljsLoading = null;
+    function loadExcelJs() {
+      if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+      if (exceljsLoading) return exceljsLoading;
+      exceljsLoading = new Promise(function(resolve, reject) {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+        sc.onload = function() { window.ExcelJS ? resolve(window.ExcelJS) : reject(new Error('ExcelJS missing')); };
+        sc.onerror = function() { exceljsLoading = null; reject(new Error('ExcelJS load failed')); };
+        document.head.appendChild(sc);
+        setTimeout(function() { if (!window.ExcelJS) { exceljsLoading = null; reject(new Error('timeout')); } }, 20000);
+      });
+      return exceljsLoading;
+    }
+
+    function handoverSheet_(wb, tr, date, usedNames) {
+      const d = String(date).split('-');
+      let name = String(tr.trip || 'chuyen').replace(/[\[\]\*\?:\/\\]/g, '-').slice(0, 28), k = 2, base = name;
+      while (usedNames[name]) name = base.slice(0, 25) + '_' + (k++);
+      usedNames[name] = true;
+      const ws = wb.addWorksheet(name, { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+        margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 }, horizontalCentered: true }, views: [{ showGridLines: false }] });
+      [3.8, 3.9, 16.4, 31.1, 9.3, 5.6, 5.6, 5.6, 5.4, 5.4, 5.4, 5.4, 5.9].forEach(function(w, i) { ws.getColumn(i + 1).width = w; });
+      const thin = { style: 'thin', color: { argb: 'FF000000' } };
+      const box = { top: thin, left: thin, bottom: thin, right: thin };
+      const put = function(addr, v, o) { const c = ws.getCell(addr); c.value = v; if (o) Object.assign(c, o); return c; };
+      const A = function(h, v, wrap) { return { h: h, v: v || 'middle', wrap: !!wrap }; };
+      const al = function(h, wrap) { return { horizontal: h, vertical: 'middle', wrapText: !!wrap }; };
+
+      // đầu phiếu: logo chữ SAMSUNG SDS (góc trái) + tên kho (góc phải), tên phiếu, thông tin chuyến
+      ws.getRow(1).height = 26;
+      ws.mergeCells('B1:D1'); put('B1', 'SAMSUNG SDS', { font: { name: 'Calibri', size: 18, bold: true, color: { argb: 'FF1428A0' } }, alignment: al('left') });
+      ws.mergeCells('K1:M1'); put('K1', 'GS25 BÌNH ĐIỀN WH', { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('right') });
+      ws.getRow(2).height = 25.8; ws.mergeCells('B2:M2');
+      put('B2', 'BIÊN BẢN BÀN GIAO', { font: { name: 'Calibri', size: 20, bold: true }, alignment: al('center') });
+      ws.getRow(3).height = 3;
+      const f9 = { name: 'Calibri', size: 9 };
+      ws.mergeCells('C4:D4'); put('C4', 'Ngày: ' + d[2] + '/' + d[1] + '/' + d[0], { font: f9 });
+      ws.mergeCells('E4:M4'); put('E4', 'Mã chuyến: ' + (tr.trip || '') + (tr.type ? '   |   Loại hàng: ' + tr.type : '') + (tr.carrier ? '   |   Nhà vận tải: ' + tr.carrier : ''), { font: f9 });
+      ws.mergeCells('C5:D5'); put('C5', 'Biển số xe: ' + (tr.plate || ''), { font: f9 });
+      ws.mergeCells('E5:M5'); put('E5', 'Tên tài xế: ' + (tr.driver || '') + (tr.phone ? '   -   SĐT: ' + tr.phone : '') + (tr.truck ? '   |   Xe tải: ' + tr.truck : ''), { font: f9 });
+      ws.getRow(4).height = 15; ws.getRow(5).height = 15;
+
+      // tiêu đề bảng (2 dòng)
+      const hdr = { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center', true), border: box };
+      ws.mergeCells('B6:B7'); put('B6', 'TT', hdr);
+      ws.mergeCells('C6:C7'); put('C6', 'Mã CH', hdr);
+      ws.mergeCells('D6:D7'); put('D6', 'Đơn hàng', hdr);
+      ws.mergeCells('E6:M6'); put('E6', 'Khay kiện', hdr);
+      ['', 'Nâu', 'Đỏ', 'JBF', 'HCT', 'HĐ', 'Tote', 'Khác', 'Tổng'].forEach(function(t, i) { if (i) put(ws.getRow(7).getCell(5 + i), t, hdr); });
+      put('E7', '', hdr);
+      ['B', 'C', 'D'].forEach(function(c) { ws.getCell(c + '7').border = box; });
+      for (let c = 5; c <= 13; c++) ws.getRow(6).getCell(c).border = box;
+      ws.getRow(6).height = 15; ws.getRow(7).height = 15;
+
+      // mỗi cửa hàng 2 dòng
+      const stores = tr.stores.filter(function(st) { return st.total > 0; });
+      const sum = { 6: 0, 7: 0, 11: 0, 12: 0, 13: 0 };
+      let r = 8;
+      stores.forEach(function(st, i) {
+        const q = st.qty || {};
+        let tote = 0, other = 0;
+        Object.keys(q).forEach(function(kd) {
+          if (kd === 'BAS_BR' || kd === 'BAS_RE') return;
+          if (kd.indexOf('TOT') === 0) tote += q[kd] || 0; else other += q[kd] || 0;
+        });
+        const nau = q.BAS_BR || 0, do_ = q.BAS_RE || 0, total = nau + do_ + tote + other;
+        sum[6] += nau; sum[7] += do_; sum[11] += tote; sum[12] += other; sum[13] += total;
+        ws.getRow(r).height = 36.6; ws.getRow(r + 1).height = 33.6;
+        ws.mergeCells('B' + r + ':B' + (r + 1)); put('B' + r, i + 1, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center') });
+        put('C' + r, st.id + (st.name ? '\n' + st.name : ''), { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center', true) });
+        put('C' + (r + 1), '(Ký xác nhận)', { font: { name: 'Calibri', size: 8 }, alignment: al('center', true) });
+        put('D' + r, 'Chill: ', { font: { name: 'Calibri', size: 8 }, alignment: { vertical: 'top', wrapText: true } });
+        put('D' + (r + 1), 'Frozen: ', { font: { name: 'Calibri', size: 8 }, alignment: { vertical: 'top', wrapText: true } });
+        put('E' + r, 'SL Kho giao', { font: f9 });
+        put('E' + (r + 1), 'SL CH trả', { font: f9 });
+        const vals = [nau || '', do_ || '', '', '', '', tote || '', other || '', total];
+        vals.forEach(function(v, j) { put(ws.getRow(r).getCell(6 + j), v, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center') }); });
+        for (let rr = r; rr <= r + 1; rr++) for (let c = 2; c <= 13; c++) {
+          const cell = ws.getRow(rr).getCell(c);
+          const isTop = rr === r;
+          cell.border = { left: thin, right: thin, top: isTop ? thin : undefined, bottom: isTop ? undefined : thin };
+        }
+        // dòng "SL CH trả": kẻ ngang mảnh giữa 2 dòng ở các cột E..M để tách "kho giao" / "CH trả"
+        for (let c = 5; c <= 13; c++) { ws.getRow(r).getCell(c).border = box; ws.getRow(r + 1).getCell(c).border = box; }
+        r += 2;
+      });
+
+      // tổng cả xe
+      ws.getRow(r).height = 20;
+      ws.mergeCells('B' + r + ':E' + r);
+      put('B' + r, 'TỔNG CẢ XE (SL kho giao)', { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center'), border: box });
+      for (let c = 6; c <= 13; c++) {
+        const v = sum[c];
+        put(ws.getRow(r).getCell(c), v === undefined ? '' : (v || ''), { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center'), border: box });
+      }
+      for (let c = 2; c <= 5; c++) ws.getRow(r).getCell(c).border = box;
+      const lastTable = r;
+
+      // ký tên
+      const s1 = r + 2, s2 = r + 3;
+      ws.getRow(s1).height = 16; ws.getRow(s2).height = 52;
+      [['B', 'D', 'Kho giao hàng'], ['E', 'G', 'Tài xế giao hàng'], ['H', 'J', 'Tài xế trả hàng'], ['K', 'M', 'Kho nhận hàng']].forEach(function(b) {
+        ws.mergeCells(b[0] + s1 + ':' + b[1] + s1); put(b[0] + s1, b[2], { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center') });
+        ws.mergeCells(b[0] + s2 + ':' + b[1] + s2); put(b[0] + s2, '(ký và ghi rõ họ tên)', { font: { name: 'Calibri', size: 8, italic: true }, alignment: { horizontal: 'center', vertical: 'top' } });
+      });
+
+      ws.pageSetup.printArea = 'B1:M' + s2;
+      ws.pageSetup.printTitlesRow = '6:7';
+      return lastTable;
+    }
+
+    function exportHandoverExcel(trips, fallbackDate) {
+      if (!trips.length) { alert(t('psNonePicked')); return; }
+      loadExcelJs().then(function(ExcelJS) {
+        const wb = new ExcelJS.Workbook();
+        const used = {};
+        trips.forEach(function(tr) { handoverSheet_(wb, tr, tr.date || fallbackDate, used); });
+        return wb.xlsx.writeBuffer();
+      }).then(function(buf) {
+        const dt = String((trips[0].date || fallbackDate) || '').replace(/-/g, '');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        a.download = 'BienBanBanGiao_' + dt + (trips.length === 1 ? '_' + String(trips[0].trip).replace(/[^\w-]/g, '') : '') + '.xlsx';
+        document.body.appendChild(a); a.click();
+        setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      }).catch(function(e) { alert('Không xuất được Excel: ' + (e && e.message ? e.message : e) + '. Kiểm tra mạng rồi thử lại.'); });
+    }
+
+    function exportSelectedSlipsExcel() {
+      if (!psData) return;
+      exportHandoverExcel(psData.trips.filter(function(tr) { return psChecked[psData.date + '|' + tr.trip]; }), psData.date);
+    }
+    function exportArchivedSlipsExcel() {
+      exportHandoverExcel(psArch.trips.filter(function(tr, i) { return psArch.checked[i]; }), '');
+    }
+
         .withFailureHandler(function(err) {
           if (handleSessionError(err)) return;
           box.innerHTML = '<div class="dashboard-card">' + t('abnormalErrPrefix') + getErrorMessage(err) + '</div>';
