@@ -7360,100 +7360,106 @@
       let name = String(tr.trip || 'chuyen').replace(/[\[\]\*\?:\/\\]/g, '-').slice(0, 28), k = 2, base = name;
       while (usedNames[name]) name = base.slice(0, 25) + '_' + (k++);
       usedNames[name] = true;
-      const ws = wb.addWorksheet(name, { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
-        margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 }, horizontalCentered: true }, views: [{ showGridLines: false }] });
-      [3.8, 3.9, 22, 22, 9.3, 5.6, 5.6, 5.6, 5.4, 5.4, 5.4, 5.4, 5.9].forEach(function(w, i) { ws.getColumn(i + 1).width = w; });
+      const nowT = new Date();
+      const two = function(v) { return ('0' + v).slice(-2); };
+      const printedAt = two(nowT.getDate()) + '/' + two(nowT.getMonth() + 1) + '/' + nowT.getFullYear() + ' ' + two(nowT.getHours()) + ':' + two(nowT.getMinutes());
+      // Bố cục giống phiếu in của app (A4), nhưng IN NGANG: TT | Mã CH | Đơn hàng (PO) | Loại | SL kho giao | SL CH trả | Đóng dấu cửa hàng.
+      const ws = wb.addWorksheet(name, { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+        margins: { left: 0.4, right: 0.4, top: 0.4, bottom: 0.55, header: 0.2, footer: 0.25 }, horizontalCentered: true }, views: [{ showGridLines: false }] });
+      ws.headerFooter.oddFooter = '&L&8In lúc ' + printedAt + ' · Chuyến ' + (tr.trip || '') + '&R&8Tờ &P/&N';
+      [5, 13, 40, 24, 11, 11, 32].forEach(function(w, i) { ws.getColumn(i + 1).width = w; });
       const thin = { style: 'thin', color: { argb: 'FF000000' } };
-      const box = { top: thin, left: thin, bottom: thin, right: thin };
-      const put = function(addr, v, o) { const c = (typeof addr === 'string') ? ws.getCell(addr) : addr; c.value = v; if (o) Object.assign(c, o); return c; };
-      const A = function(h, v, wrap) { return { h: h, v: v || 'middle', wrap: !!wrap }; };
-      const al = function(h, wrap) { return { horizontal: h, vertical: 'middle', wrapText: !!wrap }; };
-      const poLines = function(s) { return String(s || '').split(/[,;\s]+/).filter(Boolean).join(String.fromCharCode(10)); };   // mỗi số đơn hàng (DO) 1 dòng
+      const dash = { style: 'dashed', color: { argb: 'FF666666' } };
+      const F = function(sz, bold, extra) { return Object.assign({ name: 'Calibri', size: sz, bold: !!bold }, extra || {}); };
+      const al = function(h, wrap, v) { return { horizontal: h, vertical: v || 'middle', wrapText: !!wrap }; };
+      const put = function(addr, v, font, align) { const c = ws.getCell(addr); c.value = v; if (font) c.font = font; if (align) c.alignment = align; return c; };
+      const NL = String.fromCharCode(10);
+      const poList = function(s) { return String(s || '').split(/[,;\s]+/).filter(Boolean); };
 
-      // đầu phiếu: logo chữ SAMSUNG SDS (góc trái) + tên kho (góc phải), tên phiếu, thông tin chuyến
-      ws.getRow(1).height = 26;
-      ws.mergeCells('B1:D1'); put('B1', 'SAMSUNG SDS', { font: { name: 'Calibri', size: 18, bold: true, color: { argb: 'FF1428A0' } }, alignment: al('left') });
-      ws.mergeCells('K1:M1'); put('K1', 'GS25 BÌNH ĐIỀN WH', { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('right') });
-      ws.getRow(2).height = 25.8; ws.mergeCells('B2:M2');
-      put('B2', 'BIÊN BẢN BÀN GIAO', { font: { name: 'Calibri', size: 20, bold: true }, alignment: al('center') });
-      ws.getRow(3).height = 3;
-      const f9 = { name: 'Calibri', size: 9 };
-      ws.mergeCells('C4:D4'); put('C4', 'Ngày: ' + d[2] + '/' + d[1] + '/' + d[0], { font: f9 });
-      ws.mergeCells('E4:M4'); put('E4', 'Mã chuyến: ' + (tr.trip || '') + (tr.type ? '   |   Loại hàng: ' + tr.type : '') + (tr.carrier ? '   |   Nhà vận tải: ' + tr.carrier : ''), { font: f9 });
-      ws.mergeCells('C5:D5'); put('C5', 'Biển số xe: ' + (tr.plate || ''), { font: f9 });
-      ws.mergeCells('E5:M5'); put('E5', 'Tên tài xế: ' + (tr.driver || '') + (tr.phone ? '   -   SĐT: ' + tr.phone : '') + (tr.truck ? '   |   Xe tải: ' + tr.truck : ''), { font: f9 });
-      ws.getRow(4).height = 15; ws.getRow(5).height = 15;
+      // ---- đầu phiếu ----
+      ws.getRow(1).height = 34;
+      ws.mergeCells('A1:C1'); put('A1', 'SAMSUNG SDS', F(26, true, { color: { argb: 'FF1428A0' } }), al('left'));
+      ws.mergeCells('D1:F1'); put('D1', 'PHIẾU XUẤT - THU HỒI KHAY', F(16, true), al('center'));
+      ws.getRow(2).height = 18;
+      ws.mergeCells('A2:C2'); put('A2', 'GS25 BÌNH ĐIỀN WH', F(11, true), al('left'));
+      for (let c = 1; c <= 7; c++) ws.getRow(2).getCell(c).border = { bottom: thin };
+      ws.getRow(3).height = 20; ws.mergeCells('A3:G3');
+      put('A3', 'Ngày: ' + d[2] + '/' + d[1] + '/' + d[0] + '          Chuyến: ' + (tr.trip || '') + '          Loại hàng: ' + (tr.type || ''), F(10, true), al('left'));
+      ws.getRow(4).height = 20; ws.mergeCells('A4:G4');
+      put('A4', 'Nhà vận tải: ' + (tr.carrier || '') + '          Xe tải: ' + (tr.truck || '') + '          Tài xế: ' + (tr.driver || '') +
+        (tr.phone ? '          SĐT: ' + tr.phone : '') + '          Biển số: ' + (tr.plate || ''), F(10, true), al('left'));
+      for (let c = 1; c <= 7; c++) ws.getRow(4).getCell(c).border = { bottom: thin };
+      ws.getRow(5).height = 6;
 
-      // tiêu đề bảng (2 dòng)
-      const hdr = { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center', true), border: box };
-      ws.mergeCells('B6:B7'); put('B6', 'TT', hdr);
-      ws.mergeCells('C6:C7'); put('C6', 'Mã CH', hdr);
-      ws.mergeCells('D6:D7'); put('D6', 'Đơn hàng', hdr);
-      ws.mergeCells('E6:M6'); put('E6', 'Khay kiện', hdr);
-      ['', 'Nâu', 'Đỏ', 'JBF', 'HCT', 'HĐ', 'Tote', 'Khác', 'Tổng'].forEach(function(t, i) { if (i) put(ws.getRow(7).getCell(5 + i), t, hdr); });
-      put('E7', '', hdr);
-      ['B', 'C', 'D'].forEach(function(c) { ws.getCell(c + '7').border = box; });
-      for (let c = 5; c <= 13; c++) ws.getRow(6).getCell(c).border = box;
-      ws.getRow(6).height = 15; ws.getRow(7).height = 15;
+      // ---- tiêu đề bảng (lặp mỗi trang khi in) ----
+      const HEAD = 6;
+      ws.getRow(HEAD).height = 30;
+      ['TT', 'Mã CH', 'Đơn hàng (PO)', 'Loại', 'SL kho giao', 'SL CH trả', 'Đóng dấu cửa hàng'].forEach(function(t, i) {
+        const c = ws.getRow(HEAD).getCell(i + 1);
+        c.value = t; c.font = F(10, true); c.alignment = al('center', true); c.border = { top: thin, left: thin, bottom: thin, right: thin };
+      });
 
-      // mỗi cửa hàng 2 dòng
+      // ---- mỗi cửa hàng 1 khung: các loại rổ (điền sẵn SL kho giao) + các khay phụ (để trống) ----
+      const kinds = tr.kinds || [];
+      const manual = (typeof slipManualRows !== 'undefined' && slipManualRows) ? slipManualRows : [];
+      const labels = kinds.map(function(x) { return x.label; }).concat(manual);
+      const N = Math.max(1, labels.length);
       const stores = tr.stores.filter(function(st) { return st.total > 0; });
-      const sum = { 6: 0, 7: 0, 11: 0, 12: 0, 13: 0 };
-      let r = 8;
+      const PAGE_H = 505, TITLE_H = 30, BASE_ROW = 17, GAP_H = 8, FOOT_H = 120;     // chiều cao (pt) dùng để ngắt trang: khung cửa hàng không bị cắt đôi
+      let used = 128;        // phần đầu phiếu ở trang 1
+      let r = HEAD + 1;
+      let sumAll = 0;
       stores.forEach(function(st, i) {
         const q = st.qty || {};
-        let tote = 0, other = 0;
-        Object.keys(q).forEach(function(kd) {
-          if (kd === 'BAS_BR' || kd === 'BAS_RE') return;
-          if (kd.indexOf('TOT') === 0) tote += q[kd] || 0; else other += q[kd] || 0;
+        const pc = poList(st.poChill), pf = poList(st.poFrozen);
+        const lines = [];
+        lines.push('Chill: ' + (pc[0] || '')); pc.slice(1).forEach(function(x) { lines.push(x); });
+        lines.push('Frozen: ' + (pf[0] || '')); pf.slice(1).forEach(function(x) { lines.push(x); });
+        const rowH = Math.max(BASE_ROW, (lines.length * 10.5 + 8) / N);          // khung luôn cao tối thiểu N x 17, nhiều đơn hàng thì cao thêm
+        const bh = rowH * N;
+        if (used + bh > PAGE_H && used > TITLE_H) { ws.getRow(r - 1).addPageBreak(); used = TITLE_H; }
+        used += bh + GAP_H;
+        const last = r + N - 1;
+        for (let j = 0; j < N; j++) ws.getRow(r + j).height = rowH;
+        ['A', 'B', 'C', 'G'].forEach(function(col) { if (N > 1) ws.mergeCells(col + r + ':' + col + last); });
+        put('A' + r, i + 1, F(10), al('center'));
+        put('B' + r, st.id, F(10, true), al('center'));
+        put('C' + r, lines.join(NL), F(8), al('left', true));
+        labels.forEach(function(lb, j) {
+          put('D' + (r + j), lb, F(10), al('left'));
+          if (j < kinds.length) { const v = q[kinds[j].kind] || 0; sumAll += v; put('E' + (r + j), v, F(10), al('center')); }
         });
-        const nau = q.BAS_BR || 0, do_ = q.BAS_RE || 0, total = nau + do_ + tote + other;
-        sum[6] += nau; sum[7] += do_; sum[11] += tote; sum[12] += other; sum[13] += total;
-        // Chiều cao tối thiểu 46 (cố định, chừa chỗ đóng mộc ở cột Mã CH), nhiều đơn hàng hơn thì tăng theo (mỗi DO 1 dòng ~9,5)
-        const hLines = function(s) { return Math.max(1, poLines(s).split(String.fromCharCode(10)).filter(Boolean).length); };
-        ws.getRow(r).height = Math.max(46, (hLines(st.poChill) + 0) * 9.5 + 6);
-        ws.getRow(r + 1).height = Math.max(46, (hLines(st.poFrozen) + 0) * 9.5 + 6);
-        ws.mergeCells('B' + r + ':B' + (r + 1)); put('B' + r, i + 1, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center') });
-        put('C' + r, st.id, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center', true) });
-        put('C' + (r + 1), '(Ký xác nhận)', { font: { name: 'Calibri', size: 8 }, alignment: al('center', true) });
-        put('D' + r, 'Chill: ' + poLines(st.poChill), { font: { name: 'Calibri', size: 7 }, alignment: { vertical: 'top', wrapText: true } });
-        put('D' + (r + 1), 'Frozen: ' + poLines(st.poFrozen), { font: { name: 'Calibri', size: 7 }, alignment: { vertical: 'top', wrapText: true } });
-        put('E' + r, 'SL Kho giao', { font: f9 });
-        put('E' + (r + 1), 'SL CH trả', { font: f9 });
-        const vals = [nau || '', do_ || '', '', '', '', tote || '', other || '', total];
-        vals.forEach(function(v, j) { put(ws.getRow(r).getCell(6 + j), v, { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center') }); });
-        for (let rr = r; rr <= r + 1; rr++) for (let c = 2; c <= 13; c++) {
-          const cell = ws.getRow(rr).getCell(c);
-          const isTop = rr === r;
-          cell.border = { left: thin, right: thin, top: isTop ? thin : undefined, bottom: isTop ? undefined : thin };
+        for (let rr = r; rr <= last; rr++) {
+          for (let c = 1; c <= 7; c++) {
+            const mid = c >= 4 && c <= 6;
+            ws.getRow(rr).getCell(c).border = { left: thin, right: thin,
+              top: rr === r ? thin : (mid ? dash : undefined), bottom: rr === last ? thin : (mid ? dash : undefined) };
+          }
         }
-        // dòng "SL CH trả": kẻ ngang mảnh giữa 2 dòng ở các cột E..M để tách "kho giao" / "CH trả"
-        for (let c = 5; c <= 13; c++) { ws.getRow(r).getCell(c).border = box; ws.getRow(r + 1).getCell(c).border = box; }
-        r += 2;
+        ws.getRow(last + 1).height = GAP_H;
+        r = last + 2;
       });
 
-      // tổng cả xe
-      ws.getRow(r).height = 20;
-      ws.mergeCells('B' + r + ':E' + r);
-      put('B' + r, 'TỔNG CẢ XE (SL kho giao)', { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center'), border: box });
-      for (let c = 6; c <= 13; c++) {
-        const v = sum[c];
-        put(ws.getRow(r).getCell(c), v === undefined ? '' : (v || ''), { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center'), border: box });
-      }
-      for (let c = 2; c <= 5; c++) ws.getRow(r).getCell(c).border = box;
-      const lastTable = r;
-
-      // ký tên
-      const s1 = r + 2, s2 = r + 3;
-      ws.getRow(s1).height = 16; ws.getRow(s2).height = 52;
-      [['B', 'D', 'Kho giao hàng'], ['E', 'G', 'Tài xế giao hàng'], ['H', 'J', 'Tài xế trả hàng'], ['K', 'M', 'Kho nhận hàng']].forEach(function(b) {
-        ws.mergeCells(b[0] + s1 + ':' + b[1] + s1); put(b[0] + s1, b[2], { font: { name: 'Calibri', size: 9, bold: true }, alignment: al('center') });
-        ws.mergeCells(b[0] + s2 + ':' + b[1] + s2); put(b[0] + s2, '(ký và ghi rõ họ tên)', { font: { name: 'Calibri', size: 8, italic: true }, alignment: { horizontal: 'center', vertical: 'top' } });
+      // ---- tổng cả xe + chữ ký ----
+      if (used + FOOT_H > PAGE_H && used > TITLE_H) { ws.getRow(r - 1).addPageBreak(); }
+      const t1 = r, t2 = r + 1;
+      ws.getRow(t1).height = 22; ws.getRow(t2).height = 22;
+      ws.mergeCells('A' + t1 + ':C' + t2); put('A' + t1, 'TỔNG CẢ XE', F(12, true), al('center'));
+      ws.mergeCells('G' + t1 + ':G' + t2);
+      put('D' + t1, 'Tổng rổ', F(10, true), al('left')); put('E' + t1, sumAll, F(10, true), al('center'));
+      put('D' + t2, 'Tổng khay', F(10, true), al('left'));
+      for (let rr = t1; rr <= t2; rr++) for (let c = 1; c <= 7; c++) ws.getRow(rr).getCell(c).border = { top: thin, left: thin, bottom: thin, right: thin };
+      const s1 = t2 + 2, s2 = t2 + 3;
+      ws.getRow(s1).height = 18; ws.getRow(s2).height = 50;
+      [['A', 'B', 'Kho giao hàng'], ['C', 'C', 'Tài xế giao hàng'], ['D', 'E', 'Tài xế trả hàng'], ['F', 'G', 'Kho nhận hàng']].forEach(function(b) {
+        if (b[0] !== b[1]) { ws.mergeCells(b[0] + s1 + ':' + b[1] + s1); ws.mergeCells(b[0] + s2 + ':' + b[1] + s2); }
+        put(b[0] + s1, b[2], F(10, true), al('center'));
+        put(b[0] + s2, '(ký và ghi rõ họ tên)', F(8, false, { italic: true }), al('center', true, 'top'));
       });
 
-      ws.pageSetup.printArea = 'B1:M' + s2;
-      ws.pageSetup.printTitlesRow = '6:7';
-      return lastTable;
+      ws.pageSetup.printArea = 'A1:G' + s2;
+      ws.pageSetup.printTitlesRow = HEAD + ':' + HEAD;
+      return t2;
     }
 
     function exportHandoverExcel(trips, fallbackDate) {
