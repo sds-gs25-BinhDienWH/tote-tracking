@@ -31,7 +31,8 @@
     'getDashboard', 'getInTransitSummary', 'getToteHistory', 'getDailyOutSummary',
     'getAbnormalSummary', 'submitStoreAudit', 'getStoreAuditHistory', 'getHomeSummary',
     'changePassword', 'getWarehouseStock', 'getStockSnapshot', 'getDayReport', 'getStockHistory',
-    'getStoreIncoming', 'getTripChoices', 'getTripPlan', 'getTraySlipData', 'archiveSlips', 'searchSlipArchive', 'getOutLookup', 'getStoreOutToday', 'getOutSeenToday', 'claimOut'
+    'getStoreIncoming', 'getTripChoices', 'getTripPlan', 'getTraySlipData', 'archiveSlips', 'searchSlipArchive', 'getOutLookup', 'getStoreOutToday', 'getOutSeenToday', 'claimOut',
+    'uploadTrayPlan', 'getTrayPlanSummary', 'clearTrayPlan'
   ];
 
   // Các lệnh CHỈ ĐỌC dữ liệu: nếu Google trả lỗi tạm thời (404/429/5xx,
@@ -954,6 +955,13 @@
   .ps-arch{ margin-top:22px; padding-top:12px; border-top:2px solid var(--border, #ddd); }
   .ps-arch-title{ font-weight:800; font-size:14px; margin-bottom:8px; }
   .ps-arch-q{ width:100%; box-sizing:border-box; margin:8px 0; padding:10px; font-size:14px; border:1px solid var(--border, #ccc); border-radius:8px; }
+  .tp-kind.tp-on{ background:var(--cyan-deep, #0a7d74); color:#fff; }
+  .tp-card{ margin-bottom:14px; }
+  .tp-sum{ margin-top:8px; font-size:13.5px; line-height:20px; }
+  .tp-warn{ margin:8px 0; padding:8px 12px; font-size:13px; line-height:19px; font-weight:700; color:var(--red); background:var(--red-soft); border-radius:8px; word-break:break-word; }
+  .tp-kind-card{ margin-bottom:10px; }
+  .tp-kind-card b{ font-size:15px; }
+  .tp-trips{ margin-top:6px; font-size:12.5px; line-height:19px; columns:2; }
   #printArea{ display:none; }
   #printArea.show{ display:block; background:#fff; padding:10px; }
   .slip-page{ font-family:Arial,sans-serif; color:#000; font-size:12px; padding:0; display:flex; flex-direction:column; height:202mm; overflow:hidden; }
@@ -1848,6 +1856,27 @@
           </div>
           <div id="dayReportResult"></div>
         </div>
+        <div id="screen-trayPlan" class="screen">
+          <div class="dashboard-card tp-card">
+            <div class="ps-arch-title">TẢI FILE KHAY (PLAN BOOKING)</div>
+            <div class="export-row" id="tpKindRow">
+              <button class="btn btn-gray ps-btn tp-kind tp-on" data-k="HCT" onclick="tpPickKind('HCT')">HCT</button>
+              <button class="btn btn-gray ps-btn tp-kind" data-k="HD" onclick="tpPickKind('HD')">HĐ</button>
+              <button class="btn btn-gray ps-btn tp-kind" data-k="JBF" onclick="tpPickKind('JBF')">JBF</button>
+            </div>
+            <input id="tpFile" class="ps-arch-q" type="file" accept=".xlsx,.xlsm" onchange="tpFileChosen(this)">
+            <div id="tpPreview"></div>
+            <div class="export-row"><button id="tpUploadBtn" class="btn ps-btn hidden" onclick="tpUpload()">TẢI LÊN</button></div>
+          </div>
+          <div class="dr-range">
+            <div><label>Ngày xem</label><input id="tpDate" type="date" onchange="loadTrayPlan()"></div>
+          </div>
+          <div class="export-row">
+            <button class="btn-icon" title="Làm mới" onclick="refreshClick(this, loadTrayPlan)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+          </div>
+          <div id="tpResult"></div>
+        </div>
+
 
         <div id="screen-abnormal" class="screen">
           <label data-i18n="dateLabel">Ngày</label>
@@ -2029,6 +2058,10 @@
            #screen-inv phía trên trong <div class="content">.
       <div id="tabInv" class="rail-item" onclick="showScreen('inv')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="4" width="14" height="17"/><rect x="9" y="2" width="6" height="4"/><path d="M8 13l3 3 5-6"/></svg>
+      <div id="tabTrayPlan" class="rail-item hidden" onclick="showScreen('trayPlan')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4"/></svg>
+        <span>Tải khay</span>
+      </div>
         <span>K.Kê</span>
       </div>
       -->
@@ -3099,6 +3132,7 @@
         document.getElementById('dashSearchBtn').classList.remove('hidden');
       }
 
+      document.getElementById('tabTrayPlan').classList.toggle('hidden', !(role === 'ADMIN' || role === 'WAREHOUSE'));
       applyRoleLabels();
       const whCard = document.querySelector('.kpi[data-kpi="warehouseQty"]');
       if (whCard) whCard.classList.toggle('hidden', !canSeeStock());
@@ -3184,6 +3218,7 @@
       if (name === 'driver') renderDriverSessionUI();
       if (name === 'dash') { updateDashTabs(); refreshDashTab(); }
       if (name === 'transit') loadInTransitSummary();
+      if (name === 'trayPlan') document.getElementById('tabTrayPlan').classList.add('active');
       if (name === 'dailyOut') { initDailyOutDate(); renderDailyHead(); loadDailyOutSummary(); }
       if (name === 'dayReport') { initDayReportDate(); loadDayReport(); }
       if (name === 'printSlips') loadPrintSlips();
@@ -3202,6 +3237,7 @@
       if (value === 'OUT' ? !canOpsOut() : !canOpsIn()) return;
       setMode(value);
       showScreen('pda');
+      if (name === 'trayPlan') { tpInit(); loadTrayPlan(); }
       if (value === 'OUT' && session && tripPlanOld(TRIP_PLAN_REFRESH_MS)) loadTripPlan();   // tải sẵn lịch chuyến để chọn cửa hàng không phải chờ
     }
 
@@ -7195,7 +7231,7 @@
       const ORDER = ['Nâu', 'Đỏ', 'HCT', 'JBF', 'HĐ'];
       const man = (typeof slipManualRows !== 'undefined' && slipManualRows) ? slipManualRows : [];
       const cols = (tr.kinds || []).map(function(k) { return { short: shortKind(k.label), kind: k.kind }; })
-        .concat(man.map(function(l) { return { short: shortTray(l), kind: null }; }));
+        .concat(man.map(function(l) { const w = shortTray(l); return { short: w, kind: null, xkey: (w === 'HĐ' ? 'HD' : w.toUpperCase()) }; }));
       cols.forEach(function(c, i) { c.i = i; });
       cols.sort(function(a, b) {
         const x = ORDER.indexOf(a.short), y = ORDER.indexOf(b.short);
@@ -7208,7 +7244,7 @@
       const d = String(date).split('-');
       const tc = slipCols(tr);
       const rowA = (SLIP_BLOCK_MM * 0.385).toFixed(2), rowB = (SLIP_BLOCK_MM * 0.23).toFixed(2);
-      const stores = tr.stores.filter(function(st) { return st.total > 0; });
+      const stores = tr.stores.filter(function(st) { return st.total > 0 || slipExtraSum(st) > 0; });
       const NC = 4 + tc.length + 2;
       const qw = ((100 - 3.4 - 20 - 19 - 8.5 - 7.5) / (tc.length + 1)).toFixed(2);
       let cols = '<col style="width:3.4%"><col style="width:20%"><col style="width:19%"><col style="width:8.5%">';
@@ -7233,7 +7269,7 @@
         let h = '<tbody class="slip-st"><tr style="height:' + rowA + 'mm"><td rowspan="3">' + (i + 1) + '</td>' +
           '<td rowspan="3" class="mch"><div class="mch-in"><b>' + e(st.id) + '</b><i>(Ký xác nhận)</i></div></td>' +
           '<td rowspan="3" class="po">' + po + '</td><td class="k">Kho giao</td>';
-        tc.forEach(function(c) { h += '<td class="q d">' + (c.kind ? (st.qty[c.kind] || 0) : '') + '</td>'; });
+        tc.forEach(function(c) { h += '<td class="q d">' + (c.kind ? (st.qty[c.kind] || 0) : ((st.extra || {})[c.xkey] || '')) + '</td>'; });
         h += '<td class="q b"></td><td rowspan="3" class="ret"></td></tr>';       // cột Tổng tạm để trống (chưa tính, còn thêm nhà cung cấp)
         h += '<tr style="height:' + rowA + 'mm"><td class="k">CH trả</td>';
         tc.forEach(function() { h += '<td class="q d"></td>'; });
@@ -7242,7 +7278,7 @@
         return h + '</tbody><tbody class="slip-gap"><tr><td colspan="' + NC + '"></td></tr></tbody>';
       };
       // Tổng cả xe (in 1 lần ở cuối chuyến), thẳng hàng với các cột loại rổ
-      const sums = tc.map(function(c) { return c.kind ? stores.reduce(function(a, st) { return a + (st.qty[c.kind] || 0); }, 0) : ''; });
+      const sums = tc.map(function(c) { return stores.reduce(function(a, st) { return a + (c.kind ? (st.qty[c.kind] || 0) : ((st.extra || {})[c.xkey] || 0)); }, 0) || (c.kind ? 0 : ''); });
       const totHtml = '<table class="slip-tbl slip-tot"><colgroup>' + cols + '</colgroup><tbody><tr class="tot"><td colspan="3" rowspan="2">TỔNG CẢ XE</td><td>Kho giao</td>' +
         sums.map(function(v) { return '<td>' + v + '</td>'; }).join('') + '<td></td><td rowspan="2"></td></tr>' +
         '<tr class="tot"><td>CH trả</td>' + tc.map(function() { return '<td></td>'; }).join('') + '<td></td></tr></tbody></table>';
@@ -7427,7 +7463,9 @@
 
       // ---- mỗi cửa hàng 1 khung CAO CỐ ĐỊNH, 2 dòng: SL kho giao / SL CH trả ----
       // Trang 1 = 4 cửa hàng, các trang sau = 5 cửa hàng (ngắt trang tay). Tổng + ký tên chỉ ở trang cuối, không đủ chỗ thì sang trang riêng.
-      const stores = tr.stores.filter(function(st) { return st.total > 0; });
+      const stores = tr.stores.filter(function(st) { return st.total > 0 || slipExtraSum(st) > 0; });
+    // Tổng số khay nhà cung cấp (HCT/HD/JBF, từ file Plan booking) của 1 cửa hàng: có khay thì cửa hàng vẫn được in dù chưa có rổ.
+    function slipExtraSum(st) { return Object.keys(st.extra || {}).reduce(function(a, k) { return a + (Number(st.extra[k]) || 0); }, 0); }
       // Chiều cao khung TỰ TÍNH theo tỉ lệ in để đúng 5 cửa hàng lấp đầy 1 trang A4 ngang (cao in được ~550pt, lề rất nhỏ)
       const PAGE_PT = 550 / (ws.pageSetup.scale / 100), GAP_H = 6;
       const BLK = Math.floor((PAGE_PT - 24 - 5 * GAP_H - 10) / 5);
@@ -7477,7 +7515,7 @@
       ws.getRow(t1).height = 20; ws.getRow(t2).height = 20;
       ws.mergeCells('A' + t1 + ':C' + t2); put('A' + t1, 'TỔNG CẢ XE', F(12, true), al('center'));
       put('D' + t1, 'Kho giao', F(11, true), al('center')); put('D' + t2, 'CH trả', F(11, true), al('center'));
-      tc.forEach(function(c, j) { if (c.kind) put(L(5 + j) + t1, colSum[j], F(10, true), al('center')); });
+      tc.forEach(function(c, j) { if (c.kind || colSum[j]) put(L(5 + j) + t1, colSum[j], F(10, true), al('center')); });
       for (let rr = t1; rr <= t2; rr++) for (let c = 1; c <= NCOL; c++) ws.getRow(rr).getCell(c).border = { top: thin, left: thin, bottom: thin, right: thin };
       const s1 = t2 + 2, s2 = t2 + 3;
       ws.getRow(t2 + 1).height = 8;
@@ -7581,6 +7619,179 @@
     function drDays(from, to) {
       const out = [];
       const p = to.split('-');
+    // ---- Tab "Tải khay": nhân viên tải file Plan booking của từng nhà cung cấp khay (HCT / HĐ / JBF), số khay tự điền vào phiếu ----
+    // File đọc ngay trên máy bằng ExcelJS (cột nhận theo TIÊU ĐỀ: Ngày xuất, DO, Store ID, Trip, Số lượng Khay), gửi lên RPC uploadTrayPlan.
+    // Tải lại cùng ngày + cùng loại khay = thay phần cũ của loại đó. Dòng không có Store ID / Trip (VD dòng tổng cuối file) tự bỏ qua.
+    let tpKind = 'HCT', tpParsed = null;
+    const TP_LABEL = { HCT: 'HCT', HD: 'HĐ', JBF: 'JBF' };
+
+    function tpInit() {
+      const d = document.getElementById('tpDate');
+      if (d && !d.value) d.value = ymdLocal(new Date());
+    }
+
+    function tpPickKind(k) {
+      tpKind = k;
+      document.querySelectorAll('.tp-kind').forEach(function(b) { b.classList.toggle('tp-on', b.getAttribute('data-k') === k); });
+      if (tpParsed) tpRenderPreview();
+    }
+
+    function tpNorm(s) {
+      return String(s === null || s === undefined ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '');
+    }
+
+    function tpCellVal(c) {
+      let v = c.value;
+      if (v && typeof v === 'object' && !(v instanceof Date)) {
+        if ('result' in v) v = v.result;
+        else if (v.richText) v = v.richText.map(function(x) { return x.text; }).join('');
+        else if (v.text !== undefined) v = v.text;
+      }
+      return v === undefined ? null : v;
+    }
+
+    function tpDateText(v) {
+      if (v instanceof Date && !isNaN(v.getTime())) return v.getUTCFullYear() + '-' + ('0' + (v.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + v.getUTCDate()).slice(-2);
+      const t = String(v === null || v === undefined ? '' : v).trim();
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+      if (m) return m[1] + '-' + m[2] + '-' + m[3];
+      const m2 = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);
+      return m2 ? m2[3] + '-' + ('0' + m2[2]).slice(-2) + '-' + ('0' + m2[1]).slice(-2) : '';
+    }
+
+    function tpParseSheet(ws, fileName) {
+      let hdrRow = 0, col = {};
+      for (let r = 1; r <= Math.min(10, ws.rowCount) && !hdrRow; r++) {
+        const found = {};
+        ws.getRow(r).eachCell({ includeEmpty: false }, function(cell, c) {
+          const n = tpNorm(tpCellVal(cell));
+          if (n.indexOf('ngayxuat') === 0 && found.date === undefined) found.date = c;
+          else if (n === 'storeid' || n === 'store') found.store = c;
+          else if (n === 'trip' || n === 'tripid') found.trip = c;
+          else if (n.indexOf('soluong') === 0 || n === 'khay') found.qty = c;
+          else if (n === 'do') found.doc = c;
+        });
+        if (found.store && found.trip && found.qty) { hdrRow = r; col = found; }
+      }
+      if (!hdrRow) throw new Error('Không nhận ra tiêu đề cột. File cần có các cột: Ngày xuất, DO, Store ID, Trip, Số lượng Khay.');
+      const rows = [];
+      let skipped = 0;
+      for (let r = hdrRow + 1; r <= ws.rowCount; r++) {
+        const row = ws.getRow(r);
+        const store = String(tpCellVal(row.getCell(col.store)) || '').trim();
+        const trip = String(tpCellVal(row.getCell(col.trip)) || '').trim();
+        const qty = Number(tpCellVal(row.getCell(col.qty)));
+        const any = store || trip || (qty > 0);
+        if (!store || !trip || !(qty > 0)) { if (any) skipped++; continue; }
+        rows.push({ date: col.date ? tpDateText(tpCellVal(row.getCell(col.date))) : '', trip: trip, store: store, qty: qty, doc: col.doc ? String(tpCellVal(row.getCell(col.doc)) || '').trim() : '' });
+      }
+      const dates = {};
+      rows.forEach(function(x) {
+        const d = dates[x.date || '?'] = dates[x.date || '?'] || { rows: 0, qty: 0, trips: {}, stores: {} };
+        d.rows++; d.qty += x.qty; d.trips[x.trip] = true; d.stores[x.store] = true;
+      });
+      return { fileName: fileName, rows: rows, skipped: skipped, dates: dates, noDate: !col.date };
+    }
+
+    function tpFileChosen(input) {
+      const f = input.files && input.files[0];
+      const box = document.getElementById('tpPreview');
+      tpParsed = null;
+      document.getElementById('tpUploadBtn').classList.add('hidden');
+      if (!f) { box.innerHTML = ''; return; }
+      box.innerHTML = loadingHtml('Đang đọc file...');
+      loadExcelJs()
+        .then(function(ExcelJS) { return f.arrayBuffer().then(function(buf) { const wb = new ExcelJS.Workbook(); return wb.xlsx.load(buf).then(function() { return wb; }); }); })
+        .then(function(wb) {
+          const ws = wb.worksheets[0];
+          if (!ws) throw new Error('File không có sheet nào');
+          tpParsed = tpParseSheet(ws, f.name);
+          tpRenderPreview();
+        })
+        .catch(function(err) { box.innerHTML = '<div class="tp-warn">' + escHtml_(err && err.message ? err.message : String(err)) + '</div>'; });
+    }
+
+    function tpRenderPreview() {
+      const box = document.getElementById('tpPreview');
+      const p = tpParsed;
+      if (!p) return;
+      if (!p.rows.length) { box.innerHTML = '<div class="tp-warn">Không có dòng hợp lệ trong file (cần Store ID, Trip và Số lượng khay lớn hơn 0).</div>'; return; }
+      const today = ymdLocal(new Date());
+      let html = '<div class="tp-sum"><b>' + escHtml_(p.fileName) + '</b><br>Loại khay: <b>' + TP_LABEL[tpKind] + '</b></div>';
+      Object.keys(p.dates).sort().forEach(function(d) {
+        const x = p.dates[d];
+        const dd = d.split('-');
+        const label = d === '?' ? 'Không rõ ngày' : dd[2] + '/' + dd[1] + '/' + dd[0];
+        html += '<div class="tp-sum">Ngày xuất <b>' + label + '</b>: ' + Object.keys(x.trips).length + ' chuyến · ' + Object.keys(x.stores).length + ' cửa hàng · <b>' + x.qty + ' khay</b></div>';
+        if (d !== today) html += '<div class="tp-warn">' + (d === '?' ? 'File không có cột Ngày xuất nên không tải được.' : 'Ngày xuất không phải hôm nay - kiểm tra lại có đúng file không.') + '</div>';
+      });
+      if (p.skipped) html += '<div class="tp-sum">Bỏ qua ' + p.skipped + ' dòng thiếu thông tin.</div>';
+      html += '<div class="tp-sum">Tải lên sẽ <b>thay</b> số khay ' + TP_LABEL[tpKind] + ' đã có của các ngày trên (các loại khay khác giữ nguyên).</div>';
+      box.innerHTML = html;
+      document.getElementById('tpUploadBtn').classList.toggle('hidden', !!p.dates['?'] && Object.keys(p.dates).length === 1);
+      document.getElementById('tpUploadBtn').innerText = 'TẢI LÊN KHAY ' + TP_LABEL[tpKind];
+    }
+
+    function tpUpload() {
+      const p = tpParsed;
+      if (!p || !p.rows.length) return;
+      if (!confirm('Tải lên ' + p.rows.length + ' dòng khay ' + TP_LABEL[tpKind] + '? Số khay ' + TP_LABEL[tpKind] + ' cũ của các ngày trong file sẽ bị thay.')) return;
+      const btn = document.getElementById('tpUploadBtn');
+      btn.disabled = true; btn.innerText = 'ĐANG TẢI...';
+      const rows = p.rows.filter(function(x) { return x.date; });
+      google.script.run
+        .withSuccessHandler(function(res) {
+          btn.disabled = false;
+          if (!res || !res.success) { btn.innerText = 'TẢI LÊN KHAY ' + TP_LABEL[tpKind]; alert((res && res.message) || t('genericErrPrefix')); return; }
+          let msg = '<div class="ok" style="padding:10px;border-radius:8px">Đã tải khay ' + TP_LABEL[res.kind] + ': ' + res.dates.map(function(d) { return d.date + ' - ' + d.trips + ' chuyến, ' + d.stores + ' cửa hàng, ' + d.qty + ' khay'; }).join('; ') + '</div>';
+          if (res.skipped) msg += '<div class="tp-sum">Máy chủ bỏ qua ' + res.skipped + ' dòng không hợp lệ.</div>';
+          if (res.unknownStores && res.unknownStores.length) msg += '<div class="tp-warn">Mã cửa hàng chưa có trong danh sách: ' + escHtml_(res.unknownStores.slice(0, 30).join(', ')) + (res.unknownStores.length > 30 ? '...' : '') + '</div>';
+          document.getElementById('tpPreview').innerHTML = msg;
+          tpParsed = null;
+          document.getElementById('tpFile').value = '';
+          btn.classList.add('hidden');
+          if (res.dates.length) document.getElementById('tpDate').value = res.dates[res.dates.length - 1].date;
+          loadTrayPlan();
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false; btn.innerText = 'TẢI LÊN KHAY ' + TP_LABEL[tpKind];
+          if (handleSessionError(err)) return;
+          alert(t('genericErrPrefix') + getErrorMessage(err));
+        })
+        .uploadTrayPlan({ token: session.token, kind: tpKind, fileName: p.fileName, rows: rows });
+    }
+
+    function loadTrayPlan() {
+      tpInit();
+      const box = document.getElementById('tpResult');
+      box.innerHTML = loadingHtml('Đang tải...');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.success) { box.innerHTML = '<div class="dashboard-card">' + escHtml_((res && res.message) || t('genericErrPrefix')) + '</div>'; return; }
+          box.innerHTML = res.kinds.map(function(k) {
+            if (!k.qty) return '<div class="dashboard-card tp-kind-card"><b>Khay ' + escHtml_(k.label) + '</b><div class="tp-sum">Chưa tải file cho ngày này.</div></div>';
+            return '<div class="dashboard-card tp-kind-card"><b>Khay ' + escHtml_(k.label) + '</b>' +
+              '<div class="tp-sum">' + k.trips + ' chuyến · ' + k.stores + ' cửa hàng · <b>' + k.qty + ' khay</b><br>File: ' + escHtml_(k.file) + '<br>Tải lúc ' + escHtml_(k.at) + ' · ' + escHtml_(k.user) + '</div>' +
+              '<details><summary>Theo chuyến</summary><div class="tp-trips">' + k.perTrip.map(function(t2) { return 'Chuyến ' + t2.trip + ': ' + t2.stores + ' CH · ' + t2.qty + ' khay'; }).join('<br>') + '</div></details>' +
+              '<div class="export-row"><button class="btn btn-gray ps-btn" onclick="tpClear(\'' + k.kind + '\')">XÓA FILE KHAY ' + escHtml_(k.label) + ' NGÀY NÀY</button></div></div>';
+          }).join('');
+        })
+        .withFailureHandler(function(err) {
+          if (handleSessionError(err)) return;
+          box.innerHTML = '<div class="dashboard-card">' + escHtml_(t('genericErrPrefix') + getErrorMessage(err)) + '</div>';
+        })
+        .getTrayPlanSummary({ token: session.token, date: document.getElementById('tpDate').value });
+    }
+
+    function tpClear(kind) {
+      const date = document.getElementById('tpDate').value;
+      if (!confirm('Xóa toàn bộ số khay ' + TP_LABEL[kind] + ' của ngày ' + date + '?')) return;
+      google.script.run
+        .withSuccessHandler(function(res) { if (!res || !res.success) alert((res && res.message) || t('genericErrPrefix')); loadTrayPlan(); })
+        .withFailureHandler(function(err) { if (handleSessionError(err)) return; alert(t('genericErrPrefix') + getErrorMessage(err)); })
+        .clearTrayPlan({ token: session.token, date: date, kind: kind });
+    }
+
       const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
       for (let i = 0; i < 400; i++) {
         const k = ymdLocal(d);
@@ -7677,6 +7888,7 @@
       if (!r.from || !r.to) { alert(t('drPickDate')); return; }
       const btn = document.getElementById('drExportBtn');
       const oldHtml = btn.innerHTML;
+          else { const v = ((st.extra || {})[c.xkey] || 0); if (v) { colSum[j] += v; put(L(5 + j) + r, v, F(20), al('center')); } }      // khay HCT/HĐ/JBF từ file Plan booking
       btn.disabled = true;
       btn.innerHTML = '<span>' + escHtml_(t('drBuilding')) + '</span>';
       const restore = function() { btn.disabled = false; btn.innerHTML = oldHtml; };
