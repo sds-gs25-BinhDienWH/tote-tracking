@@ -7566,7 +7566,12 @@
             if (!k.qty) return '<div class="dashboard-card tp-kind-card"><b>Khay ' + escHtml_(k.label) + '</b><div class="tp-sum">Chưa tải file cho ngày này.</div></div>';
             return '<div class="dashboard-card tp-kind-card"><b>Khay ' + escHtml_(k.label) + '</b>' +
               '<div class="tp-sum">' + k.trips + ' chuyến · ' + k.stores + ' cửa hàng · <b>' + k.qty + ' khay</b><br>File: ' + escHtml_(k.file) + '<br>Tải lúc ' + escHtml_(k.at) + ' · ' + escHtml_(k.user) + '</div>' +
-              '<details><summary>Theo chuyến</summary><div class="tp-trips">' + k.perTrip.map(function(t2) { return 'Chuyến ' + t2.trip + ': ' + t2.stores + ' CH · ' + t2.qty + ' khay'; }).join('<br>') + '</div></details>' +
+              (k.assigned
+                ? '<details open><summary>Đã gán vào chuyến (theo lịch hôm nay)</summary><div class="tp-trips">' +
+                  (k.assigned.length ? k.assigned.map(function(a) { return '<details><summary>' + escHtml_(a.trip) + (a.type ? ' [' + escHtml_(a.type) + ']' : '') + ': ' + a.stores + ' CH · ' + a.qty + ' khay</summary><div>' + a.list.map(escHtml_).join(', ') + '</div></details>'; }).join('') : 'Chưa có chuyến nào trong lịch hôm nay (nạp lịch truck plan trước).') +
+                  (k.lostStores ? '<div style="color:#b91c1c"><b>' + k.lostStores + ' cửa hàng có khay nhưng KHÔNG nằm trong chuyến nào của lịch hôm nay (không in được)</b></div>' : '') +
+                  '</div></details>'
+                : '<details><summary>Theo chuyến</summary><div class="tp-trips">' + k.perTrip.map(function(t2) { return (t2.trip ? 'Chuyến ' + t2.trip : 'Chưa rõ chuyến (tự gán)') + ': ' + t2.stores + ' CH · ' + t2.qty + ' khay'; }).join('<br>') + '</div></details>') +
               '<div class="export-row"><button class="btn btn-gray ps-btn" onclick="tpClear(\'' + k.kind + '\')">XÓA FILE KHAY ' + escHtml_(k.label) + ' NGÀY NÀY</button></div></div>';
           }).join('');
         })
