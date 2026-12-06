@@ -7436,17 +7436,30 @@
 
     function tpParseSheet(ws, fileName) {
       let hdrRow = 0, col = {};
-      for (let r = 1; r <= Math.min(10, ws.rowCount) && !hdrRow; r++) {
+      for (let r = 1; r <= Math.min(20, ws.rowCount) && !hdrRow; r++) {
         const found = {};
         ws.getRow(r).eachCell({ includeEmpty: false }, function(cell, c) {
           const n = tpNorm(tpCellVal(cell));
           if (n.indexOf('ngayxuat') === 0 && found.date === undefined) found.date = c;
-          else if (n === 'storeid' || n === 'store') found.store = c;
+          else if ((n === 'storeid' || n === 'store' || n === 'macuahang') && found.store === undefined) found.store = c;
           else if (n === 'trip' || n === 'tripid') found.trip = c;
-          else if (n.indexOf('soluong') === 0 || n === 'khay') found.qty = c;
+          else if ((n.indexOf('soluong') === 0 || n === 'khay') && found.qty === undefined) found.qty = c;       // ô gộp lặp lại cùng nhãn: lấy cột đầu
           else if (n === 'do') found.doc = c;
         });
-        if (found.store && found.trip && found.qty) { hdrRow = r; col = found; }
+        if (found.store && found.qty) { hdrRow = r; col = found; }       // file không có cột Trip (VD JBF): số khay theo cửa hàng, chuyến lấy theo lịch lúc in
+      }
+      // file không có cột Ngày xuất: lấy ô ngay sau nhãn "NGÀY GIAO HÀNG" (hoặc "Delivery Date")
+      let fileDate = '';
+      if (!col.date) {
+        for (let r = 1; r < hdrRow && !fileDate; r++) {
+          ws.getRow(r).eachCell({ includeEmpty: false }, function(cell, c) {
+            if (fileDate) return;
+            const n = tpNorm(tpCellVal(cell));
+            if (n.indexOf('ngaygiao') === 0 || n === 'deliverydate') {
+              for (let k = c + 1; k <= c + 3 && !fileDate; k++) fileDate = tpDateText(tpCellVal(ws.getRow(r).getCell(k)));
+            }
+          });
+        }
       }
       if (!hdrRow) throw new Error('Không nhận ra tiêu đề cột. File cần có các cột: Ngày xuất, DO, Store ID, Trip, Số lượng Khay.');
       const rows = [];
@@ -7454,18 +7467,20 @@
       for (let r = hdrRow + 1; r <= ws.rowCount; r++) {
         const row = ws.getRow(r);
         const store = String(tpCellVal(row.getCell(col.store)) || '').trim();
-        const trip = String(tpCellVal(row.getCell(col.trip)) || '').trim();
+        const first = tpNorm(tpCellVal(row.getCell(1)));
+        if (!col.trip && first === 'total') break;                      // hết bảng cửa hàng (các bảng nhập/xuất khay bên dưới không đọc)
+        const trip = col.trip ? String(tpCellVal(row.getCell(col.trip)) || '').trim() : '0';
         const qty = Number(tpCellVal(row.getCell(col.qty)));
-        const any = store || trip || (qty > 0);
-        if (!store || !trip || !(qty > 0)) { if (any) skipped++; continue; }
-        rows.push({ date: col.date ? tpDateText(tpCellVal(row.getCell(col.date))) : '', trip: trip, store: store, qty: qty, doc: col.doc ? String(tpCellVal(row.getCell(col.doc)) || '').trim() : '' });
+        const any = store || (col.trip && trip) || (qty > 0);
+        if (!store || !trip || !(qty > 0)) { if (any && qty !== 0) skipped++; continue; }
+        rows.push({ date: col.date ? tpDateText(tpCellVal(row.getCell(col.date))) : fileDate, trip: trip, store: store, qty: qty, doc: col.doc ? String(tpCellVal(row.getCell(col.doc)) || '').trim() : '' });
       }
       const dates = {};
       rows.forEach(function(x) {
         const d = dates[x.date || '?'] = dates[x.date || '?'] || { rows: 0, qty: 0, trips: {}, stores: {} };
         d.rows++; d.qty += x.qty; d.trips[x.trip] = true; d.stores[x.store] = true;
       });
-      return { fileName: fileName, rows: rows, skipped: skipped, dates: dates, noDate: !col.date };
+      return { fileName: fileName, rows: rows, skipped: skipped, dates: dates, noDate: !col.date && !fileDate, noTrip: !col.trip };
     }
 
     function tpFileChosen(input) {
@@ -7478,9 +7493,13 @@
       loadExcelJs()
         .then(function(ExcelJS) { return f.arrayBuffer().then(function(buf) { const wb = new ExcelJS.Workbook(); return wb.xlsx.load(buf).then(function() { return wb; }); }); })
         .then(function(wb) {
-          const ws = wb.worksheets[0];
-          if (!ws) throw new Error('File không có sheet nào');
-          tpParsed = tpParseSheet(ws, f.name);
+          if (!wb.worksheets.length) throw new Error('File không có sheet nào');
+          let lastErr = null;
+          tpParsed = null;
+          for (let i = 0; i < wb.worksheets.length && !tpParsed; i++) {     // thử từng sheet tới khi gặp sheet có bảng khay (file JBF có thêm sheet phiếu giao hàng)
+            try { const pr = tpParseSheet(wb.worksheets[i], f.name); if (pr.rows.length) tpParsed = pr; } catch (e) { lastErr = e; }
+          }
+          if (!tpParsed) throw lastErr || new Error('Không có dòng hợp lệ trong file');
           tpRenderPreview();
         })
         .catch(function(err) { box.innerHTML = '<div class="tp-warn">' + escHtml_(err && err.message ? err.message : String(err)) + '</div>'; });
@@ -7497,7 +7516,7 @@
         const x = p.dates[d];
         const dd = d.split('-');
         const label = d === '?' ? 'Không rõ ngày' : dd[2] + '/' + dd[1] + '/' + dd[0];
-        html += '<div class="tp-sum">Ngày xuất <b>' + label + '</b>: ' + Object.keys(x.trips).length + ' chuyến · ' + Object.keys(x.stores).length + ' cửa hàng · <b>' + x.qty + ' khay</b></div>';
+        html += '<div class="tp-sum">Ngày xuất <b>' + label + '</b>: ' + (p.noTrip ? 'chuyến tự gán theo lịch · ' : Object.keys(x.trips).length + ' chuyến · ') + Object.keys(x.stores).length + ' cửa hàng · <b>' + x.qty + ' khay</b></div>';
         if (d !== today) html += '<div class="tp-warn">' + (d === '?' ? 'File không có cột Ngày xuất nên không tải được.' : 'Ngày xuất không phải hôm nay - kiểm tra lại có đúng file không.') + '</div>';
       });
       if (p.skipped) html += '<div class="tp-sum">Bỏ qua ' + p.skipped + ' dòng thiếu thông tin.</div>';
