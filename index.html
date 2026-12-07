@@ -7415,7 +7415,7 @@
       const theadHtml = '<thead><tr><th>TT</th><th>Cửa hàng xác nhận</th><th>Đơn hàng (PO)</th><th></th>' + tc.map(function(c) { return '<th>' + e(c.short) + '</th>'; }).join('') + '<th>Tổng</th><th>Return</th></tr></thead>';
       const headHtml = function(pages) {
         return '<div class="slip-head"><div class="slip-brand"><b>SAMSUNG SDS</b><span>GS25 BÌNH ĐIỀN WH</span></div>' +
-          '<div class="slip-title">' + SLIP_TITLE + ' <span class="slip-trip">' + e(slipTripLabel(tr)) + '</span></div><div class="slip-no">1/' + pages + '</div></div>' +
+          '<div class="slip-title">' + SLIP_TITLE + '</div><div class="slip-no">1/' + pages + '</div></div>' +
           '<div class="slip-info"><div><span>Ngày: ' + d[2] + '/' + d[1] + '/' + d[0] + '</span><span>Chuyến: ' + e(tr.trip || '') + '</span><span>Loại hàng: ' + e(tr.type || '') + '</span></div>' +
           '<div><span>Nhà vận tải: ' + e(tr.carrier || '') + '</span><span>Xe tải: ' + e(tr.truck || '') + '</span><span>Tài xế: ' + e(tr.driver || '') + '</span>' +
           (tr.phone ? '<span>SĐT: ' + e(tr.phone) + '</span>' : '') +
@@ -7796,7 +7796,7 @@
       // ---- đầu phiếu ----
       ws.getRow(1).height = 36;
       ws.mergeCells('A1:C1'); put('A1', 'SAMSUNG SDS', F(28, true, { color: { argb: 'FF1428A0' } }), al('left'));
-      ws.mergeCells('D1:' + LAST + '1'); put('D1', { richText: [{ text: SLIP_TITLE + '   ', font: F(22, true) }, { text: slipTripLabel(tr), font: F(22, true, { color: { argb: 'FFC00000' } }) }] }, null, al('center'));
+      ws.mergeCells('D1:' + LAST + '1'); put('D1', SLIP_TITLE, F(22, true), al('center'));
       ws.getRow(2).height = 16;
       ws.mergeCells('A2:C2'); put('A2', 'GS25 BÌNH ĐIỀN WH', F(11, true), al('left'));
       for (let c = 1; c <= NCOL; c++) ws.getRow(2).getCell(c).border = { bottom: thin };
