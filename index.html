@@ -32,7 +32,7 @@
     'getAbnormalSummary', 'submitStoreAudit', 'getStoreAuditHistory', 'getHomeSummary',
     'changePassword', 'getWarehouseStock', 'getStockSnapshot', 'getDayReport', 'getStockHistory',
     'getStoreIncoming', 'getTripChoices', 'getTripPlan', 'getTraySlipData', 'archiveSlips', 'searchSlipArchive', 'getOutLookup', 'getStoreOutToday', 'getOutSeenToday', 'claimOut',
-    'uploadTrayPlan', 'getTrayPlanSummary', 'clearTrayPlan'
+    'moveStoreTrip', 'uploadTrayPlan', 'getTrayPlanSummary', 'clearTrayPlan'
   ];
 
   // Các lệnh CHỈ ĐỌC dữ liệu: nếu Google trả lỗi tạm thời (404/429/5xx,
@@ -1341,7 +1341,7 @@
               <div id="storeList" class="store-list"></div>
             </div>
             <div id="selectedStore" class="selected-store" data-i18n="storeNotSelected">CHƯA CHỌN STORE</div>
-            <div class="out-prog hidden" id="outProg"><span id="outProgText"></span><button id="outTodoBtn" onclick="toggleOutTodo()">CHƯA XUẤT</button></div>
+            <div class="out-prog hidden" id="outProg"><span id="outProgText"></span><span><button id="outDropBtn" onclick="openDropFlow()">HÀNG RỚT</button> <button id="outTodoBtn" onclick="toggleOutTodo()">CHƯA XUẤT</button></span></div>
             <div class="out-todo hidden" id="outTodoList"></div>
 
             <!-- Nút này CHỈ bấm được khi đã chọn store (xem enableStartSessionBtn()) -->
@@ -1434,6 +1434,18 @@
               <div id="tripChoiceList" class="trip-choice-list"></div>
               <div class="session-confirm-actions">
                 <button class="btn btn-gray" data-i18n="tripChoiceCancel" onclick="cancelTripChoice()">HỦY CHỌN CỬA HÀNG</button>
+              </div>
+            </div>
+          </div>
+          <!-- Popup RỚT HÀNG: chọn cửa hàng đã xuất hôm nay -> chọn chuyến bị rớt -> chọn lý do -> ghi -->
+          <div id="dropOverlay" class="session-overlay hidden">
+            <div class="session-confirm-box">
+              <h3 id="dropTitle">HÀNG RỚT</h3>
+              <div id="dropHint" class="end-hint"></div>
+              <input id="dropFilter" type="text" placeholder="Gõ mã hoặc tên cửa hàng..." autocomplete="off" oninput="renderDrop()" style="width:100%;margin:6px 0;padding:10px;font-size:16px;box-sizing:border-box">
+              <div id="dropList" class="trip-choice-list"></div>
+              <div class="session-confirm-actions">
+                <button class="btn btn-gray" onclick="closeDrop()">ĐÓNG</button>
               </div>
             </div>
           </div>
@@ -2149,6 +2161,9 @@
     // TẠM THỜI "kho xuất gì giao đó": NHẬN HÀNG tại cửa hàng chỉ đối chiếu SỐ LƯỢNG ("Đã quét X / Y rổ"), KHÔNG kiểm từng mã: tài xế quét gì ghi nhận nấy
     // (không từ chối mã ngoài danh sách, không liệt kê mã thiếu). Phải bằng RECEIVE_ACCEPT_ANY trong Backend.gs. Muốn kiểm từng mã trở lại = false.
     const DRIVER_RECEIVE_COUNT_ONLY = true;
+    // CẢNH BÁO (không chặn) khi đang ở chế độ chỉ đếm số lượng: tài xế quét 1 rổ KHÔNG nằm trong hàng đang giao tới cửa hàng này (hoặc thuộc chuyến khác) thì app báo đỏ + rung ngay lúc quét
+    // và hiện dòng cảnh báo trên màn, nhưng VẪN nhận rổ (log vẫn ABNORMAL như cũ). Chỉ sửa frontend, Backend không đổi. Tắt = false.
+    const DRIVER_WARN_FOREIGN = true;
     let driverScanPaused = false; // đã quét được 1 mã, đang chờ bấm "Xác nhận - quét tiếp" mới quét mã kế
     let driverCameraManuallyOff = false; // người dùng tự bấm TẮT CAMERA (khác với tắt do chuyển sang Nhập tay)
     let driverScanLog = []; // toàn bộ kết quả quét trong phiên hiện tại (xem scanLog bên kho)
@@ -3025,7 +3040,7 @@
       clearTimeout(autoTimer); sending = false; inflightCount = 0;
       pendingQueue = []; driverPendingQueue = [];
       sessionSnapshot.OUT.queue = []; sessionSnapshot.IN.queue = [];
-      sessionCodes = {}; driverSessionCodes = {};
+      sessionCodes = {}; driverSessionCodes = {}; driverForeign = {};
       recoverChecked = false;
       clearLocalSession();
       showLogin();
@@ -3623,6 +3638,7 @@
     let driverSessionId = '';           // mã phiên Giao Nhận hiện tại
     let sessionCodes = {};              // mã đã quét trong phiên PDA hiện tại (chặn quét trùng trong phiên)
     let driverSessionCodes = {};        // như trên cho phiên Giao Nhận
+    let driverForeign = {};              // mã rổ lạ (không thuộc cửa hàng) đã nhận kèm cảnh báo trong phiên Giao Nhận
 
     // ---------- Chọn cách ghi theo từng chế độ ----------
     // true  = CHỜ: quét chỉ giữ tạm, bấm Kết thúc phiên -> Xác nhận và ghi mới ghi (hủy phiên = không ghi gì).
@@ -4107,7 +4123,7 @@
             updateCounter();
           } else {
             driverPendingQueue = [];
-            driverSessionCodes = {};
+            driverSessionCodes = {}; driverForeign = {};
             driverOk += okN; driverFail += failN;
             driverScanLog = driverScanLog.concat(s.results);
             s.results.slice(-20).forEach(function(r) { addDriverRecent(r.toteId, r.message, r.success); });
@@ -5119,7 +5135,10 @@
       all.forEach(function(x) { allSet[x.id] = true; if (x.done > 0) doneSet[x.id] = true; });
       const nAll = Object.keys(allSet).length, nDone = Object.keys(doneSet).length;
       box.classList.remove('hidden');
-      document.getElementById('outProgText').innerText = 'Đã xuất ' + nDone + '/' + nAll + ' cửa hàng hôm nay';
+      const dropBtn = document.getElementById('outDropBtn');
+      if (dropBtn) dropBtn.style.display = canDropClient() ? '' : 'none';
+      const nDrop = Object.keys((tripPlan && tripPlan.dropped) || {}).length;
+      document.getElementById('outProgText').innerText = 'Đã xuất ' + nDone + '/' + nAll + ' cửa hàng hôm nay' + (nDrop ? ' · RỚT chờ chuyến sau: ' + nDrop + ' cửa hàng' : '');
       document.getElementById('outTodoBtn').innerText = 'CHƯA XUẤT (' + (nAll - nDone) + ')';
       if (!document.getElementById('outTodoList').classList.contains('hidden')) drawOutTodo();
     }
@@ -5177,6 +5196,7 @@
     // Cửa hàng đi nhiều chuyến: chuyến nào đã xuất rổ cho cửa hàng này rồi (done > 0) thì không hỏi lại.
     // Còn >= 2 chuyến chưa xuất: hỏi. Còn đúng 1: tự chọn. Đã xuất hết: hỏi lại trong tất cả (để xuất bổ sung).
     function applyTripChoices(storeId, trips) {
+      if (offerReassign(storeId, trips)) return;       // cửa hàng có rổ RỚT từ chuyến trước: hỏi gán sang chuyến này (không cần quét lại rổ)
       // Tài khoản được gán cố định chuyến (cột CHUYẾN): máy chủ chỉ trả chuyến của người đó, cửa hàng không thuộc chuyến nào của họ thì không xuất được
       if (session && session.role === 'WAREHOUSE' && session.trips && session.trips.length && !trips.length) {
         alert('Cửa hàng ' + storeId + ' không nằm trong chuyến của bạn (chuyến ' + session.trips.join(', ') + ' hôm nay).');
@@ -5207,6 +5227,7 @@
     function resolveTripForStore(storeId) {
       const seq = ++tripChoiceSeq;
       selectedTripId = '';
+      // (bản cũ có skipReassignStore, đã bỏ)
 
       if (!tripPlanOld(TRIP_PLAN_FRESH_MS)) {       // đã có lịch chuyến (của hôm nay, chưa quá cũ): quyết định ngay
         tripChoicePending = false;
@@ -5263,6 +5284,109 @@
       if (startBtn && !startBtn.disabled) startBtn.focus();
     }
 
+    // ---------- HÀNG RỚT (bản đơn giản): cửa hàng không kịp lên xe chuyến này -> chuyển CẢ cửa hàng sang chuyến khác ----------
+    // Kho bấm "HÀNG RỚT" -> gõ/chọn cửa hàng (hiện đang ở chuyến nào) -> chọn chuyến mới, hoặc "trip_backup" (chuyến backup, tự tạo) -> máy chủ ghi 1 dòng chuyển (moveStoreTrip).
+    // Chuyến cũ không còn cửa hàng đó, chuyến mới in thêm cửa hàng đó (kèm số rổ đã xuất). Không đụng trạng thái rổ, không cần quét lại.
+    const TRIP_BACKUP_ID = 'trip_backup';
+    let dropStage = '', dropStore = '', dropFrom = '', dropBusy = false;
+
+    function canDropClient() { return !!(session && (session.role === 'ADMIN' || session.role === 'WAREHOUSE') && canOpsOut()); }
+
+    function tripLabelOf(up) {             // mã chuyến gốc (đúng chữ hoa/thường như lịch) từ khóa chữ hoa
+      const f = (tripPlan && tripPlan.trips || []).find(function(tr) { return String(tr.trip || '').toUpperCase() === String(up || '').toUpperCase(); });
+      return f ? String(f.trip) : String(up || '');
+    }
+
+    function offerReassign() { return false; }       // bản cũ (gán rổ rớt khi chọn lại cửa hàng) đã bỏ
+
+    function openDropFlow() {
+      if (!canDropClient()) return;
+      if (tripPlanOld(TRIP_PLAN_FRESH_MS)) {
+        loadTripPlan(function(ok) { if (ok) openDropFlow(); else alert('Không tải được lịch chuyến, thử lại.'); });
+        return;
+      }
+      dropStage = 'store'; dropStore = ''; dropFrom = '';
+      document.getElementById('dropFilter').value = '';
+      document.getElementById('dropOverlay').classList.remove('hidden');
+      renderDrop();
+      setTimeout(function() { try { document.getElementById('dropFilter').focus(); } catch (e) {} }, 50);
+    }
+
+    function closeDrop() { document.getElementById('dropOverlay').classList.add('hidden'); dropStage = ''; }
+
+    // { cửa hàng: [chuyến (object trong lịch)] } theo lịch hôm nay (đã gồm các lần chuyển trước đó)
+    function dropStoreMap() {
+      const map = {};
+      ((tripPlan && tripPlan.trips) || []).forEach(function(tr) { (tr.stores || []).forEach(function(s) { (map[s] = map[s] || []).push(tr); }); });
+      return map;
+    }
+
+    function renderDrop() {
+      const list = document.getElementById('dropList');
+      const hint = document.getElementById('dropHint');
+      const filter = document.getElementById('dropFilter');
+      list.innerHTML = '';
+      const mkBtn = function(html, fn) { const b = document.createElement('button'); b.className = 'btn trip-choice-btn'; b.innerHTML = html; b.onclick = fn; list.appendChild(b); return b; };
+      const tripInfo = function(tr) { return [tr.type || '', tr.truck ? ('Xe ' + tr.truck) : '', tr.driver || ''].filter(Boolean).join(' · '); };
+      if (dropStage === 'store') {
+        filter.style.display = '';
+        const q = String(filter.value || '').trim().toLowerCase();
+        const nameOf = {};
+        (stores || []).forEach(function(s) { nameOf[s.id] = s.name; });
+        const map = dropStoreMap();
+        const ids = Object.keys(map).filter(function(id) { return !q || (id + ' ' + (nameOf[id] || '')).toLowerCase().indexOf(q) !== -1; }).sort();
+        hint.innerText = 'Gõ mã hoặc tên cửa hàng bị RỚT (không kịp lên xe). Cả cửa hàng sẽ được chuyển sang chuyến khác.';
+        if (!ids.length) { list.innerHTML = '<div class="end-hint">Không có cửa hàng nào' + (q ? ' khớp "' + escHtml_(q) + '"' : ' trong lịch hôm nay') + '.</div>'; return; }
+        ids.slice(0, 40).forEach(function(id) {
+          const info = map[id].map(function(tr) { return tr.trip + (tr.type ? ' (' + tr.type + ')' : ''); }).join(' · ');
+          mkBtn('<b>' + escHtml_(id) + '</b><small>' + escHtml_((nameOf[id] || '') + ' — đang ở: ' + info) + '</small>', function() { dropPickStore(id); });
+        });
+      } else if (dropStage === 'from') {
+        filter.style.display = 'none';
+        hint.innerText = 'Cửa hàng ' + dropStore + ' đi từ 2 chuyến. Rớt khỏi chuyến nào?';
+        (dropStoreMap()[dropStore] || []).forEach(function(tr) {
+          mkBtn('<b>' + escHtml_(tr.trip) + '</b><small>' + escHtml_(tripInfo(tr)) + '</small>', function() { dropFrom = tr.trip; dropStage = 'dest'; renderDrop(); });
+        });
+        mkBtn('<b>← Chọn lại cửa hàng</b>', function() { dropStage = 'store'; renderDrop(); });
+      } else if (dropStage === 'dest') {
+        filter.style.display = 'none';
+        hint.innerText = 'Cửa hàng ' + dropStore + ' đang ở chuyến ' + dropFrom + '. Chuyển sang chuyến nào?';
+        ((tripPlan && tripPlan.trips) || []).filter(function(tr) { return String(tr.trip).toUpperCase() !== dropFrom.toUpperCase() && String(tr.trip).toUpperCase() !== TRIP_BACKUP_ID.toUpperCase(); })
+          .sort(function(a, b) { return String(a.trip).localeCompare(String(b.trip)); })
+          .forEach(function(tr) { mkBtn('<b>' + escHtml_(tr.trip) + '</b><small>' + escHtml_(tripInfo(tr)) + '</small>', function() { dropSubmit(tr.trip); }); });
+        if (dropFrom.toUpperCase() !== TRIP_BACKUP_ID.toUpperCase()) {
+          mkBtn('<b>' + TRIP_BACKUP_ID + '</b><small>Chuyến backup (chuyến mới, in riêng 1 phiếu)</small>', function() { dropSubmit(TRIP_BACKUP_ID); });
+        }
+        mkBtn('<b>← Quay lại</b>', function() { dropStage = 'store'; renderDrop(); });
+      }
+    }
+
+    function dropPickStore(id) {
+      dropStore = id;
+      const trips = dropStoreMap()[id] || [];
+      if (trips.length === 1) { dropFrom = trips[0].trip; dropStage = 'dest'; } else { dropStage = 'from'; }
+      renderDrop();
+    }
+
+    function dropSubmit(to) {
+      if (dropBusy) return;
+      const store = dropStore, from = dropFrom;
+      if (!confirm('Chuyển cửa hàng ' + store + ' từ ' + from + ' sang ' + to + '?\n(Phiếu ' + from + ' sẽ bỏ cửa hàng này, phiếu ' + to + ' in thêm cửa hàng này.)')) return;
+      dropBusy = true;
+      google.script.run
+        .withSuccessHandler(function(res) {
+          dropBusy = false;
+          if (res && res.success) {
+            showToast(res.message || 'Đã chuyển cửa hàng', 5000);
+            closeDrop();
+            loadTripPlan(function() { renderOutProgress(); });
+          } else if (res && res.busy) alert('Máy chủ đang bận, thử lại sau vài giây.');
+          else alert((res && res.message) || 'Không chuyển được.');
+        })
+        .withFailureHandler(function(err) { dropBusy = false; if (handleSessionError(err)) return; alert(getErrorMessage(err)); })
+        .moveStoreTrip({ token: session.token, store: store, from: from, to: to });
+    }
+
     // Hủy popup = bỏ luôn việc chọn cửa hàng (không được bắt đầu phiên khi chưa biết đang xuất cho chuyến nào)
     function cancelTripChoice() {
       document.getElementById('tripChoiceOverlay').classList.add('hidden');
@@ -5304,7 +5428,7 @@
       const groups = {};
       const order = [];
       (storeOutInfo.trips || []).forEach(function(g) {
-        groups[g.trip] = { trip: g.trip, type: g.type, items: g.codes.map(function(c) { return { code: c.code, at: c.at, user: c.user, pend: false }; }) };
+        groups[g.trip] = { trip: g.trip, type: g.type, dropped: !!g.dropped, items: g.codes.map(function(c) { return { code: c.code, at: c.at, user: c.user, pend: false }; }) };
         order.push(g.trip);
       });
       (typeof outbox !== 'undefined' ? outbox : []).forEach(function(j) {
@@ -5318,8 +5442,8 @@
       });
 
       let total = 0;
-      order.forEach(function(k) { total += groups[k].items.length; });
-      if (!total) {
+      order.forEach(function(k) { if (!groups[k].dropped) total += groups[k].items.length; });      // rổ RỚT (chờ chuyến sau) không tính vào "đã xuất"
+      if (!total && !order.length) {
         el.classList.remove('some');
         el.innerHTML = 'Hôm nay <b>chưa xuất</b> rổ nào cho cửa hàng này.';
         return;
@@ -5666,12 +5790,16 @@
     function renderDriverMissingWarn() {
       const el = document.getElementById('driverMissingWarn');
       if (!el) return;
-      if (DRIVER_RECEIVE_COUNT_ONLY) {                // chỉ so SỐ LƯỢNG, không liệt kê mã
+      if (DRIVER_RECEIVE_COUNT_ONLY) {                // chỉ so SỐ LƯỢNG, không liệt kê mã (trừ cảnh báo rổ lạ)
         const exp = driverIncoming ? driverIncoming.qty : 0;
         const miss = (driverMode === 'STORE_RECEIVE' && driverIncoming && !driverIncoming.needChoice) ? Math.max(0, exp - driverTotal) : 0;
-        if (!miss) { el.classList.add('hidden'); return; }
+        const foreign = Object.keys(driverForeign).filter(function(c) { return driverSessionCodes[c]; });
+        const parts = [];
+        if (foreign.length) parts.push('⚠ ' + foreign.length + ' rổ KHÔNG thuộc cửa hàng này (có thể giao NHẦM): ' + foreign.slice(0, 20).join(', ') + (foreign.length > 20 ? ' ...' : '') + '. Kiểm tra lại trước khi kết thúc phiên.');
+        if (miss) parts.push('Số rổ đã quét (' + driverTotal + ') ít hơn số kho giao (' + exp + '): thiếu ' + miss + ' rổ. Vẫn có thể xác nhận nếu đã quét đủ rổ thực tế.');
+        if (!parts.length) { el.classList.add('hidden'); return; }
         el.classList.remove('hidden');
-        el.innerText = 'Số rổ đã quét (' + driverTotal + ') ít hơn số kho giao (' + exp + '): thiếu ' + miss + ' rổ. Vẫn có thể xác nhận nếu đã quét đủ rổ thực tế.';
+        el.innerText = parts.join('\n');
         return;
       }
       const miss = (driverMode === 'STORE_RECEIVE') ? driverMissingCodes() : [];
@@ -5844,7 +5972,7 @@
       driverRecentScanMap = {};
       driverSessionTotesMap = {};
       driverPendingQueue = [];
-      driverSessionCodes = {};
+      driverSessionCodes = {}; driverForeign = {};
       persistQueue('DRIVER', null);
       driverSessionId = makeSessionId(driverMode === 'STORE_RECEIVE' ? 'NHAN' : 'TRA');
       document.getElementById('driverRecentList').innerHTML = '';
@@ -5870,7 +5998,7 @@
     function doResetDriverSession() {
       driverSessionActive = false;
       driverPendingQueue = [];
-      driverSessionCodes = {};
+      driverSessionCodes = {}; driverForeign = {};
       persistQueue('DRIVER', null);
       driverSessionId = '';
       driverSessionTotesMap = {};
@@ -5995,6 +6123,11 @@
         verifyDriverCode(toteId, fromCamera);
         return;
       }
+      // Chế độ chỉ đếm: rổ lạ (không thuộc hàng giao tới cửa hàng này) vẫn nhận nhưng CẢNH BÁO ngay. Danh sách có thể cũ nên hỏi lại máy chủ 1 lần trước khi báo.
+      if (DRIVER_RECEIVE_COUNT_ONLY && DRIVER_WARN_FOREIGN && driverMode === 'STORE_RECEIVE' && driverIncoming && !driverIncoming.needChoice && Array.isArray(driverIncoming.codes) && !driverIncomingSet[toteId]) {
+        verifyDriverCode(toteId, fromCamera, true);
+        return;
+      }
 
       acceptDriverCode(toteId, fromCamera, now);
     }
@@ -6006,18 +6139,26 @@
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
     }
 
-    function verifyDriverCode(toteId, fromCamera) {
+    // soft = true (chế độ chỉ đếm + cảnh báo): rổ lạ vẫn được NHẬN nhưng kèm cảnh báo; không kiểm tra được (mất mạng...) thì nhận như bình thường, không báo oan.
+    function verifyDriverCode(toteId, fromCamera, soft) {
       const storeId = driverStoreId;
       const label = driverStoreLabel;
       showPendingMsg('driverCameraMsg', tf('incomingVerifying', { code: toteId }));
       google.script.run
         .withSuccessHandler(function(res) {
           if (!driverSessionActive || driverStoreId !== storeId || driverMode !== 'STORE_RECEIVE') return;
-          if (!res || !res.success) { rejectDriverCode(toteId, tf('incomingVerifyFail', { code: toteId })); return; }
+          if (!res || !res.success) {
+            if (soft) { if (!driverSessionCodes[toteId]) acceptDriverCode(toteId, fromCamera, Date.now()); return; }
+            rejectDriverCode(toteId, tf('incomingVerifyFail', { code: toteId })); return;
+          }
           setDriverIncoming(res);
           renderDriverIncoming();
           if (driverIncomingSet[toteId] && !driverSessionCodes[toteId]) acceptDriverCode(toteId, fromCamera, Date.now());
-          else {
+          else if (soft) {
+            if (driverSessionCodes[toteId]) return;
+            const otherG = (driverIncomingRaw && driverIncomingRaw.groups || []).filter(function(g) { return g.codes.indexOf(toteId) !== -1; })[0];
+            acceptForeignWithWarning(toteId, fromCamera, label, otherG && driverSelTrip !== '' ? driverGroupLabel(otherG) : '');
+          } else {
             updateDriverCounter();
             const other = (driverIncomingRaw && driverIncomingRaw.groups || []).filter(function(g) { return g.codes.indexOf(toteId) !== -1; })[0];
             if (other && driverSelTrip !== '') rejectDriverCode(toteId, toteId + ': thuộc chuyến khác (' + driverGroupLabel(other) + '), bạn đang nhận chuyến đã chọn. KHÔNG ghi.');
@@ -6026,9 +6167,24 @@
         })
         .withFailureHandler(function(err) {
           if (handleSessionError(err)) return;
+          if (soft) { if (!driverSessionCodes[toteId]) acceptDriverCode(toteId, fromCamera, Date.now()); return; }
           rejectDriverCode(toteId, tf('incomingVerifyFail', { code: toteId }));
         })
         .getStoreIncoming({ token: session.token, storeId: storeId });
+    }
+
+    // Rổ lạ ở chế độ chỉ đếm: vẫn nhận (log ABNORMAL) nhưng báo đỏ + rung dài + nhớ để hiện dòng cảnh báo trên màn và ở hộp kết thúc phiên.
+
+    function acceptForeignWithWarning(toteId, fromCamera, storeLabel, otherTripLabel) {
+      acceptDriverCode(toteId, fromCamera, Date.now(), undefined, true);          // quiet: tự báo bên dưới (không báo xanh)
+      driverForeign[toteId] = true;
+      const msg = '⚠ ' + toteId + ': KHÔNG thuộc hàng giao tới ' + storeLabel + (otherTripLabel ? ' (thuộc ' + otherTripLabel + ')' : '') +
+        '. Có thể giao NHẦM cửa hàng. Đã ghi nhận kèm cảnh báo - kiểm tra lại rổ này!';
+      showDriverMsg(msg, false);
+      addDriverRecent(toteId, '⚠ KHÔNG thuộc cửa hàng này (đã nhận, có ghi lỗi)', false);
+      beepInvalid();
+      if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
+      renderDriverMissingWarn();
     }
 
     // src: 'D' = quét camera/nhập tay, 'L' = tài xế TICK TỪ DANH SÁCH (không quét được); chữ cái đầu của SCAN_ID trong TOTE_LOG để truy lại.
