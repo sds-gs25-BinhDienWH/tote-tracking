@@ -1017,7 +1017,7 @@
     body > *:not(#printArea){ display:none !important; }
     #printArea{ display:block !important; position:static !important; padding:0; overflow:visible !important; height:auto !important; }
     @page{ size:A4 landscape; margin:2mm; }
-    .slip-page{ page-break-after:always; break-after:page; }
+    .slip-page{ page-break-after:always; break-after:page; box-sizing:border-box; padding:0 5mm; }
     .slip-page:last-child{ page-break-after:auto; break-after:auto; }
   }
   .trip-choice-list{ display:flex; flex-direction:column; gap:10px; margin:12px 0; }
@@ -7412,7 +7412,7 @@
       const two = function(v) { return ('0' + v).slice(-2); };
       const printedAt = two(nowT.getDate()) + '/' + two(nowT.getMonth() + 1) + '/' + nowT.getFullYear() + ' ' + two(nowT.getHours()) + ':' + two(nowT.getMinutes());
 
-      const theadHtml = '<thead><tr><th>TT</th><th>Mã CH</th><th>Đơn hàng (PO)</th><th></th>' + tc.map(function(c) { return '<th>' + e(c.short) + '</th>'; }).join('') + '<th>Tổng</th><th>Return</th></tr></thead>';
+      const theadHtml = '<thead><tr><th>TT</th><th>Cửa hàng xác nhận</th><th>Đơn hàng (PO)</th><th></th>' + tc.map(function(c) { return '<th>' + e(c.short) + '</th>'; }).join('') + '<th>Tổng</th><th>Return</th></tr></thead>';
       const headHtml = function(pages) {
         return '<div class="slip-head"><div class="slip-brand"><b>SAMSUNG SDS</b><span>GS25 BÌNH ĐIỀN WH</span></div>' +
           '<div class="slip-title">' + SLIP_TITLE + ' <span class="slip-trip">' + e(slipTripLabel(tr)) + '</span></div><div class="slip-no">1/' + pages + '</div></div>' +
@@ -7425,14 +7425,14 @@
       const storeHtml = function(st, i) {
         const po = slipPoLines(st).map(function(x) { return '<div>' + e(x) + '</div>'; }).join('');
         let h = '<tbody class="slip-st"><tr style="height:' + rowA + 'mm"><td rowspan="3">' + (i + 1) + '</td>' +
-          '<td rowspan="3" class="mch"><div class="mch-in"><b>' + e(st.id) + '</b><i>(Ký xác nhận)</i></div></td>' +
+          '<td rowspan="3" class="mch"><div class="mch-in"><b>' + e(st.id) + '</b><i>(Đóng dấu xác nhận)</i></div></td>' +
           '<td rowspan="3" class="po">' + po + '</td><td class="k">Kho giao</td>';
         tc.forEach(function(c) { h += '<td class="q d">' + (c.kind ? (st.qty[c.kind] || 0) : ((st.extra || {})[c.xkey] || '')) + '</td>'; });
         h += '<td class="q b"></td><td rowspan="3" class="ret"></td></tr>';       // cột Tổng tạm để trống (chưa tính, còn thêm nhà cung cấp)
         h += '<tr style="height:' + rowA + 'mm"><td class="k">CH trả</td>';
         tc.forEach(function() { h += '<td class="q d"></td>'; });
         h += '<td class="q"></td></tr>';
-        h += '<tr style="height:' + rowB + 'mm"><td class="k">Lý do:</td><td class="q" colspan="' + (tc.length + 1) + '"></td></tr>';
+        h += '<tr style="height:' + rowB + 'mm"><td class="k">Cửa hàng ghi chú:</td><td class="q" colspan="' + (tc.length + 1) + '"></td></tr>';
         return h + '</tbody><tbody class="slip-gap"><tr><td colspan="' + NC + '"></td></tr></tbody>';
       };
       // Tổng cả xe (in 1 lần ở cuối chuyến), thẳng hàng với các cột loại rổ
@@ -7811,7 +7811,7 @@
       // ---- tiêu đề bảng (lặp mỗi trang khi in) ----
       const HEAD = 6;
       ws.getRow(HEAD).height = 24;
-      ['TT', 'Mã CH', 'Đơn hàng (PO)', ''].concat(tc.map(function(c) { return c.short; })).concat(['Tổng', 'Return']).forEach(function(t, i) {
+      ['TT', 'Cửa hàng xác nhận', 'Đơn hàng (PO)', ''].concat(tc.map(function(c) { return c.short; })).concat(['Tổng', 'Return']).forEach(function(t, i) {
         const c = ws.getRow(HEAD).getCell(i + 1);
         c.value = t; c.font = F(10, true); c.alignment = al('center', true); c.border = { top: thin, left: thin, bottom: thin, right: thin };
       });
@@ -7836,11 +7836,11 @@
         ws.mergeCells(LAST + r + ':' + LAST + last);
         put('A' + r, i + 1, F(10), al('center'));
         // Mã CH: mã cửa hàng ở trên, "(Ký xác nhận)" ở dưới, khoảng giữa để đóng dấu
-        put('B' + r, { richText: [{ text: st.id, font: F(14, true) }, { text: NL + NL + NL + NL, font: F(9) }, { text: '(Ký xác nhận)', font: F(8, false, { italic: true }) }] }, null, al('center', true, 'top'));
+        put('B' + r, { richText: [{ text: st.id, font: F(14, true) }, { text: NL + NL + NL + NL, font: F(9) }, { text: '(Đóng dấu xác nhận)', font: F(8, false, { italic: true }) }] }, null, al('center', true, 'top'));
         put('C' + r, slipPoLines(st).join(NL), F(11), al('center', true, 'top'));
         put('D' + r, 'Kho giao', F(12), al('center'));
         put('D' + (r + 1), 'CH trả', F(12), al('center'));
-        put('D' + last, 'Lý do:', F(12), al('center'));
+        put('D' + last, 'Cửa hàng ghi chú:', F(12), al('center'));
         tc.forEach(function(c, j) {
           if (c.kind) { const v = q[c.kind] || 0; colSum[j] += v; put(L(5 + j) + r, v, F(20), al('center')); }
           else { const v = ((st.extra || {})[c.xkey] || 0); if (v) { colSum[j] += v; put(L(5 + j) + r, v, F(20), al('center')); } }      // khay HCT/HĐ/JBF từ file Plan booking
