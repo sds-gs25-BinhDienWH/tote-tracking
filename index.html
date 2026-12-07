@@ -7355,7 +7355,7 @@
       if (xb) { xb.classList.toggle('hidden', m === 0); xb.innerText = 'XUẤT EXCEL ' + m + ' PHIẾU ĐÃ LƯU'; }
     }
 
-    // Phiếu A4 NGANG "BIÊN BẢN BÀN GIAO KHAY". Cột: TT | Mã CH (rộng, cửa hàng đóng dấu + "(Ký xác nhận)") | Đơn hàng (chỉ liệt kê mã PO) | (nhãn dòng) | Nâu | Đỏ | HCT | JBF | HĐ | Tổng.
+    // Phiếu A4 NGANG "BIÊN BẢN BÀN GIAO". Cột: TT | Mã CH (rộng, cửa hàng đóng dấu + "(Ký xác nhận)") | Đơn hàng (chỉ liệt kê mã PO) | (nhãn dòng) | Nâu | Đỏ | HCT | JBF | HĐ | Tổng.
     // Mỗi cửa hàng 1 khung CAO CỐ ĐỊNH (SLIP_BLOCK_MM) gồm 2 dòng: "SL kho giao" (điền sẵn số rổ) và "SL CH trả" (để trống). Các cột khay phụ (HCT/JBF/HĐ...) để trống điền tay.
     // Đầu phiếu (SAMSUNG SDS, tên phiếu, 2 dòng thông tin chuyến) CHỈ ở trang đầu; mọi trang có chân trang nhỏ "in lúc ... - Tờ x/y".
     // CHỈ in cửa hàng có xuất rổ thật (tổng > 0). Cột Đơn hàng: mỗi PO 1 dòng nhỏ, tối đa SLIP_PO_MAX dòng, nhiều hơn thì gộp phần còn lại vào dòng cuối, cách nhau dấu phẩy.
@@ -7363,7 +7363,7 @@
     const SLIP_PO_MAX = 10;
     const SLIP_FIRST_PAGE = 4, SLIP_NEXT_PAGE = 5;
     const SLIP_BLOCK_MM = 34.5;
-    const SLIP_TITLE = 'BIÊN BẢN BÀN GIAO KHAY';
+    const SLIP_TITLE = 'BIÊN BẢN BÀN GIAO';
     // Số chuyến để làm nổi bật cạnh tiêu đề (người nhận hàng nhận theo chuyến): 'trip_26_20261205' -> 'TRIP_26'
     function slipTripLabel(tr) {
       const m = String(tr.trip || '').match(/trip[_\s-]*(\d+)/i);
