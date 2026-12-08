@@ -1830,6 +1830,18 @@
           <div id="psResult"></div>
 
           <div class="ps-arch">
+            <div class="ps-arch-title">XUẤT EXCEL TỔNG RỔ THEO NGÀY / TỪNG CHUYẾN</div>
+            <div class="dr-range">
+              <div><label>Từ ngày</label><input id="pstFrom" type="date"></div>
+              <div><label>Đến ngày</label><input id="pstTo" type="date"></div>
+            </div>
+            <div class="export-row">
+              <button id="pstBtn" class="btn ps-btn" onclick="exportTripTotalsExcel()">XUẤT EXCEL TỔNG RỔ</button>
+            </div>
+            <div id="pstMsg" class="ps-sub"></div>
+          </div>
+
+          <div class="ps-arch">
             <div class="ps-arch-title">TRA CỨU PHIẾU ĐÃ LƯU</div>
             <div class="dr-range">
               <div><label>Từ ngày</label><input id="psaFrom" type="date"></div>
@@ -7908,6 +7920,142 @@
     }
     function exportArchivedSlipsExcel() {
       exportHandoverExcel(psArch.trips.filter(function(tr, i) { return psArch.checked[i]; }), '');
+    }
+
+    // ===== Xuất Excel tổng rổ theo NGÀY và theo từng CHUYẾN (ADMIN, màn In phiếu) =====
+    // Gọi getTraySlipData cho từng ngày trong khoảng (tối đa PST_MAX_DAYS), gộp số rổ từng loại (nâu/đỏ/tote...) và khay HCT/HĐ/JBF.
+    // File có 3 sheet: "Theo chuyến" (mỗi chuyến 1 dòng, có dòng tổng mỗi ngày), "Theo ngày" (mỗi ngày 1 dòng), "Chi tiết cửa hàng".
+    const PST_MAX_DAYS = 31;
+    function exportTripTotalsExcel() {
+      const fromEl = document.getElementById('pstFrom'), toEl = document.getElementById('pstTo'), msg = document.getElementById('pstMsg'), btn = document.getElementById('pstBtn');
+      if (!toEl.value) toEl.value = ymdLocal(new Date());
+      if (!fromEl.value) fromEl.value = toEl.value;
+      let a = fromEl.value, b = toEl.value;
+      if (a > b) { const x = a; a = b; b = x; fromEl.value = a; toEl.value = b; }
+      const days = [];
+      for (let d = new Date(a + 'T00:00:00'); ymdLocal(d) <= b && days.length <= PST_MAX_DAYS; d.setDate(d.getDate() + 1)) days.push(ymdLocal(d));
+      if (days.length > PST_MAX_DAYS) { msg.textContent = 'Chọn tối đa ' + PST_MAX_DAYS + ' ngày một lần.'; return; }
+      btn.disabled = true;
+      const results = [];
+      const fetchDay = function(i) {
+        if (i >= days.length) return Promise.resolve();
+        msg.textContent = 'Đang tải ' + days[i] + ' (' + (i + 1) + '/' + days.length + ')...';
+        return new Promise(function(resolve, reject) {
+          google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getTraySlipData({ token: session.token, date: days[i] });
+        }).then(function(res) {
+          if (!res || !res.success) throw new Error((res && res.message) || 'Không tải được ' + days[i]);
+          results.push({ date: days[i], res: res });
+          return fetchDay(i + 1);
+        });
+      };
+      fetchDay(0).then(function() {
+        msg.textContent = 'Đang dựng file Excel...';
+        return loadExcelJs();
+      }).then(function(ExcelJS) {
+        const buf = buildTripTotalsWorkbook_(ExcelJS, results);
+        return buf;
+      }).then(function(buf) {
+        const x = document.createElement('a');
+        x.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        x.download = 'TongRoTheoChuyen_' + a.replace(/-/g, '') + (a === b ? '' : '_' + b.replace(/-/g, '')) + '.xlsx';
+        document.body.appendChild(x); x.click();
+        setTimeout(function() { URL.revokeObjectURL(x.href); x.remove(); }, 1500);
+        msg.textContent = 'Đã xuất file (' + days.length + ' ngày).';
+      }).catch(function(e) {
+        if (handleSessionError(e)) return;
+        msg.textContent = 'Không xuất được: ' + (e && e.message ? e.message : getErrorMessage(e));
+      }).then(function() { btn.disabled = false; });
+    }
+
+    function buildTripTotalsWorkbook_(ExcelJS, results) {
+      const wb = new ExcelJS.Workbook();
+      const cap = function(s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+      // các loại rổ xuất hiện trong khoảng ngày (giữ thứ tự Nâu, Đỏ, rồi loại khác) + 3 loại khay
+      const kinds = [];
+      results.forEach(function(r) { (r.res.trips || []).forEach(function(tr) { (tr.kinds || []).forEach(function(k) {
+        if (!kinds.some(function(x) { return x.kind === k.kind; })) kinds.push({ kind: k.kind, label: cap(String(k.label || k.kind).replace(/^Rổ\s+/i, '').trim()) });
+      }); }); });
+      const ORD = ['Nâu', 'Đỏ'];
+      kinds.sort(function(x, y) { const i = ORD.indexOf(x.label), j = ORD.indexOf(y.label); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
+      const trays = [['HCT', 'HCT'], ['HD', 'HĐ'], ['JBF', 'JBF']];
+      const rows = [];     // 1 dòng / chuyến
+      const det = [];      // 1 dòng / cửa hàng
+      results.forEach(function(r) {
+        (r.res.trips || []).forEach(function(tr) {
+          const q = {}, ex = {}; let stores = 0;
+          (tr.stores || []).forEach(function(st) {
+            const total = kinds.reduce(function(s, k) { return s + (Number((st.qty || {})[k.kind]) || 0); }, 0);
+            const exs = slipExtraSum(st);
+            if (!total && !exs) return;
+            stores++;
+            kinds.forEach(function(k) { q[k.kind] = (q[k.kind] || 0) + (Number((st.qty || {})[k.kind]) || 0); });
+            trays.forEach(function(y) { ex[y[0]] = (ex[y[0]] || 0) + (Number((st.extra || {})[y[0]]) || 0); });
+            det.push({ date: r.date, trip: tr.trip, id: st.id, name: st.name || '', q: st.qty || {}, total: total, ex: st.extra || {} });
+          });
+          rows.push({ date: r.date, trip: tr.trip, type: tr.type || '', carrier: tr.carrier || '', truck: tr.truck || '', driver: tr.driver || '', scanned: !!tr.scanned, stores: stores, q: q, ex: ex });
+        });
+      });
+      const sum = function(list, key, sub) { return list.reduce(function(s, x) { return s + (Number((x[sub] || {})[key]) || 0); }, 0); };
+      const tot = function(x) { return kinds.reduce(function(s, k) { return s + (Number((x.q || {})[k.kind]) || 0); }, 0); };
+      const head = function(ws, cols) {
+        ws.addRow(cols);
+        const h = ws.getRow(1); h.font = { bold: true }; h.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; h.height = 28;
+        h.eachCell(function(c) { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDEDED' } }; c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }; });
+        ws.views = [{ state: 'frozen', ySplit: 1 }];
+      };
+      const qCols = kinds.map(function(k) { return k.label; }).concat(['Tổng rổ']).concat(trays.map(function(y) { return y[1]; }));
+      const qVals = function(x) { return kinds.map(function(k) { return Number((x.q || {})[k.kind]) || 0; }).concat([tot(x)]).concat(trays.map(function(y) { return Number((x.ex || {})[y[0]]) || 0; })); };
+      const finish = function(ws, widths) { widths.forEach(function(w, i) { ws.getColumn(i + 1).width = w; }); };
+
+      // --- Sheet 1: theo chuyến
+      const w1 = wb.addWorksheet('Theo chuyến');
+      head(w1, ['Ngày', 'Chuyến', 'Loại hàng', 'Nhà vận tải', 'Xe tải', 'Tài xế', 'Đã xuất', 'Số CH'].concat(qCols));
+      const dates = results.map(function(r) { return r.date; });
+      dates.forEach(function(d) {
+        const list = rows.filter(function(x) { return x.date === d; });
+        list.forEach(function(x) {
+          const dd = d.split('-');
+          w1.addRow([dd[2] + '/' + dd[1] + '/' + dd[0], x.trip, x.type, x.carrier, x.truck, x.driver, x.scanned ? 'Có' : 'Chưa', x.stores].concat(qVals(x)));
+        });
+        if (list.length) {
+          const agg = { q: {}, ex: {} };
+          kinds.forEach(function(k) { agg.q[k.kind] = sum(list, k.kind, 'q'); });
+          trays.forEach(function(y) { agg.ex[y[0]] = sum(list, y[0], 'ex'); });
+          const r = w1.addRow(['Tổng ' + d.split('-').reverse().join('/'), list.length + ' chuyến', '', '', '', '', '', list.reduce(function(s, x) { return s + x.stores; }, 0)].concat(qVals(agg)));
+          r.font = { bold: true }; r.eachCell(function(c) { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } }; });
+        }
+      });
+      finish(w1, [18, 22, 14, 16, 10, 20, 9, 8].concat(qCols.map(function() { return 10; })));
+      w1.eachRow(function(r, i) { if (i > 1) r.eachCell(function(c, n) { if (n > 7) c.alignment = { horizontal: 'center' }; }); });
+
+      // --- Sheet 2: theo ngày
+      const w2 = wb.addWorksheet('Theo ngày');
+      head(w2, ['Ngày', 'Số chuyến', 'Số CH'].concat(qCols));
+      const all = { q: {}, ex: {} }; let nTrips = 0, nStores = 0;
+      dates.forEach(function(d) {
+        const list = rows.filter(function(x) { return x.date === d; });
+        const agg = { q: {}, ex: {} };
+        kinds.forEach(function(k) { agg.q[k.kind] = sum(list, k.kind, 'q'); });
+        trays.forEach(function(y) { agg.ex[y[0]] = sum(list, y[0], 'ex'); });
+        const ns = list.reduce(function(s, x) { return s + x.stores; }, 0);
+        w2.addRow([d.split('-').reverse().join('/'), list.length, ns].concat(qVals(agg)));
+        nTrips += list.length; nStores += ns;
+        kinds.forEach(function(k) { all.q[k.kind] = (all.q[k.kind] || 0) + agg.q[k.kind]; });
+        trays.forEach(function(y) { all.ex[y[0]] = (all.ex[y[0]] || 0) + agg.ex[y[0]]; });
+      });
+      const rt = w2.addRow(['TỔNG', nTrips, nStores].concat(qVals(all))); rt.font = { bold: true };
+      rt.eachCell(function(c) { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } }; });
+      finish(w2, [14, 11, 9].concat(qCols.map(function() { return 10; })));
+      w2.eachRow(function(r) { r.eachCell(function(c) { c.alignment = { horizontal: 'center' }; }); });
+
+      // --- Sheet 3: chi tiết cửa hàng
+      const w3 = wb.addWorksheet('Chi tiết cửa hàng');
+      head(w3, ['Ngày', 'Chuyến', 'Mã CH', 'Tên cửa hàng'].concat(qCols));
+      det.forEach(function(x) {
+        w3.addRow([x.date.split('-').reverse().join('/'), x.trip, x.id, x.name].concat(qVals({ q: x.q, ex: x.ex })));
+      });
+      finish(w3, [12, 22, 10, 34].concat(qCols.map(function() { return 10; })));
+      return wb.xlsx.writeBuffer();
     }
 
     let lastDayReport = null;   // dữ liệu lịch sử của khoảng ngày đang xem
