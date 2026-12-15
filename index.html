@@ -925,6 +925,8 @@
   .out-b{ display:inline-block; margin-left:8px; font-size:11px; font-weight:800; padding:1px 8px; border-radius:10px; vertical-align:1px; }
   .out-b.done{ background:#E1F4EA; color:#16784A; } .out-b.part{ background:#FDF1DC; color:#B45309; } .out-b.todo{ background:#E3EEF9; color:#0B5CAD; }
   .out-prog{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 10px; font-size:13px; font-weight:700; }
+  .out-drop-wrap{ margin-top:28px; padding-top:14px; border-top:1px dashed var(--line, #ccc); }
+  .out-drop-btn{ display:block; width:100%; border:1.5px solid #dc2626; background:#fff; color:#dc2626; border-radius:10px; padding:10px 12px; font-size:14px; font-weight:800; letter-spacing:.4px; cursor:pointer; }
   .out-prog button{ border:1px solid var(--line, #ccc); background:transparent; color:inherit; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
   .out-todo{ max-height:240px; overflow:auto; border:1px solid var(--line, #ddd); border-radius:8px; margin-bottom:10px; }
   .out-todo h5{ margin:0; padding:6px 10px; font-size:12px; background:var(--bg, #f3f5f7); position:sticky; top:0; }
@@ -1346,13 +1348,18 @@
               <div id="storeList" class="store-list"></div>
             </div>
             <div id="selectedStore" class="selected-store" data-i18n="storeNotSelected">CHƯA CHỌN STORE</div>
-            <div class="out-prog hidden" id="outProg"><span id="outProgText"></span><span><button id="outDropBtn" onclick="openDropFlow()">HÀNG RỚT</button> <button id="outTodoBtn" onclick="toggleOutTodo()">CHƯA XUẤT</button></span></div>
+            <div class="out-prog hidden" id="outProg"><span id="outProgText"></span><span><button id="outTodoBtn" onclick="toggleOutTodo()">CHƯA XUẤT</button></span></div>
             <div class="out-todo hidden" id="outTodoList"></div>
 
             <!-- Nút này CHỈ bấm được khi đã chọn store (xem enableStartSessionBtn()) -->
             <button id="startSessionBtn" class="btn" data-i18n="startScanSessionBtn" disabled onclick="startScanSession()">
               BẮT ĐẦU PHIÊN QUÉT
             </button>
+          </div>
+
+          <!-- Nút HÀNG RỚT: ít dùng nên tách riêng khỏi khối chọn store, nằm hẳn bên dưới (ẩn cùng lúc với khối chọn store) -->
+          <div id="outDropWrap" class="out-drop-wrap hidden">
+            <button id="outDropBtn" class="out-drop-btn" onclick="openDropFlow()">HÀNG RỚT</button>
           </div>
 
           <!-- =============================================================
@@ -5035,6 +5042,7 @@
       const showActiveBar = showScanArea;
 
       document.getElementById('sessionSetup').classList.toggle('hidden', !showOutSetup);
+      document.getElementById('outDropWrap').classList.toggle('hidden', !showOutSetup || !canDropClient());
       document.getElementById('inSessionSetup').classList.toggle('hidden', !showInSetup);
       document.getElementById('scanArea').classList.toggle('hidden', !showScanArea);
       document.getElementById('activeSessionBar').classList.toggle('hidden', !showActiveBar);
@@ -5166,8 +5174,6 @@
       all.forEach(function(x) { allSet[x.id] = true; if (x.done > 0) doneSet[x.id] = true; });
       const nAll = Object.keys(allSet).length, nDone = Object.keys(doneSet).length;
       box.classList.remove('hidden');
-      const dropBtn = document.getElementById('outDropBtn');
-      if (dropBtn) dropBtn.style.display = canDropClient() ? '' : 'none';
       const nDrop = Object.keys((tripPlan && tripPlan.dropped) || {}).length;
       document.getElementById('outProgText').innerText = 'Đã xuất ' + nDone + '/' + nAll + ' cửa hàng hôm nay' + (nDrop ? ' · RỚT chờ chuyến sau: ' + nDrop + ' cửa hàng' : '');
       document.getElementById('outTodoBtn').innerText = 'CHƯA XUẤT (' + (nAll - nDone) + ')';
