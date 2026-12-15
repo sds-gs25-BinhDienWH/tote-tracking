@@ -1023,6 +1023,11 @@
   .trip-choice-list{ display:flex; flex-direction:column; gap:10px; margin:12px 0; }
   .trip-choice-btn{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:14px 12px; font-size:18px; }
   .trip-choice-btn small{ font-size:12px; font-weight:600; opacity:.8; }
+  /* Nhãn loại hàng của chuyến (CHILL / FROZEN) để phân biệt chuyến thật rõ */
+  .type-badge{ display:inline-block; padding:2px 9px; border-radius:999px; font-size:.78em; font-weight:800; letter-spacing:.4px; margin-right:6px; vertical-align:middle; color:#fff; background:#64748b; }
+  .type-badge.frozen{ background:#2563eb; }
+  .type-badge.chill{ background:#ea580c; }
+  .type-badge.mix{ background:#7c3aed; }
   .missing-warn{ margin:10px 0; padding:10px 14px; font-size:13.5px; line-height:20px; font-weight:700; color:var(--red); background:var(--red-soft); border:1.5px solid var(--red); border-radius:var(--radius-sm); word-break:break-word; }
   .incoming-progress.warn{ background:#FFF4DB; border-color:#E0A800; color:#7A5600; }
   .incoming-progress.over{ background:var(--red-soft); border-color:var(--red); color:var(--red); }
@@ -5066,7 +5071,21 @@
     function renderSelectedStoreLabel() {
       const el = document.getElementById('selectedStore');
       if (!selectedStoreId) return;
-      el.innerText = `ĐÃ CHỌN: ${selectedStoreId} - ${selectedStoreName}` + (selectedTripId ? ' · ' + t('tripWord') + ' ' + selectedTripId : '');
+      el.innerHTML = escHtml_(`ĐÃ CHỌN: ${selectedStoreId} - ${selectedStoreName}`) +
+        (selectedTripId ? '<br>' + typeBadge_(tripTypeOf_(selectedTripId)) + escHtml_(t('tripWord') + ' ' + selectedTripId) : '');
+    }
+
+    // Loại hàng của chuyến (Chill / Frozen / Chill+Frozen) -> nhãn màu
+    function typeBadge_(type) {
+      const s = String(type || '').trim();
+      if (!s) return '';
+      const low = s.toLowerCase();
+      const cls = low.indexOf('chill') !== -1 && low.indexOf('frozen') !== -1 ? 'mix' : (low.indexOf('frozen') !== -1 ? 'frozen' : (low.indexOf('chill') !== -1 ? 'chill' : ''));
+      return '<span class="type-badge ' + cls + '">' + escHtml_(s.toUpperCase()) + '</span>';
+    }
+    function tripTypeOf_(tripId) {
+      const f = (tripPlan && tripPlan.trips || []).find(function(tr) { return String(tr.trip || '').toUpperCase() === String(tripId || '').toUpperCase(); });
+      return f ? (f.type || '') : '';
     }
 
     // Lịch chuyến hôm nay tải 1 LẦN (lúc mở màn OUT) rồi giữ trong bộ nhớ app: chọn cửa hàng sau đó quyết định chuyến ngay, không chờ máy chủ.
@@ -5277,9 +5296,9 @@
       trips.forEach(function(tr) {
         const b = document.createElement('button');
         b.className = 'btn trip-choice-btn';
-        const extra = [tr.type || '', tr.truck ? (t('truckWord') + ' ' + tr.truck) : '', tr.driver ? (t('driverWord') + ' ' + tr.driver) : '',
+        const extra = [tr.truck ? (t('truckWord') + ' ' + tr.truck) : '', tr.driver ? (t('driverWord') + ' ' + tr.driver) : '',
           tr.done > 0 ? tf('tripDoneNote', { n: tr.done }) : ''].filter(Boolean).join(' · ');
-        b.innerHTML = '<b>' + escHtml_(t('tripWord') + ' ' + tr.trip) + '</b>' + (extra ? '<small>' + escHtml_(extra) + '</small>' : '');
+        b.innerHTML = '<b>' + typeBadge_(tr.type) + escHtml_(t('tripWord') + ' ' + tr.trip) + '</b>' + (extra ? '<small>' + escHtml_(extra) + '</small>' : '');
         b.onclick = function() { pickTrip(String(tr.trip || '')); };
         list.appendChild(b);
       });
@@ -5339,7 +5358,8 @@
       const filter = document.getElementById('dropFilter');
       list.innerHTML = '';
       const mkBtn = function(html, fn) { const b = document.createElement('button'); b.className = 'btn trip-choice-btn'; b.innerHTML = html; b.onclick = fn; list.appendChild(b); return b; };
-      const tripInfo = function(tr) { return [tr.type || '', tr.truck ? ('Xe ' + tr.truck) : '', tr.driver || ''].filter(Boolean).join(' · '); };
+      const tripInfo = function(tr) { return [tr.truck ? ('Xe ' + tr.truck) : '', tr.driver || ''].filter(Boolean).join(' · '); };
+      const tripTitle = function(tr) { return typeBadge_(tr.type) + escHtml_(tr.trip); };
       if (dropStage === 'store') {
         filter.style.display = '';
         const q = String(filter.value || '').trim().toLowerCase();
@@ -5347,7 +5367,7 @@
         (stores || []).forEach(function(s) { nameOf[s.id] = s.name; });
         const map = dropStoreMap();
         const ids = Object.keys(map).filter(function(id) { return !q || (id + ' ' + (nameOf[id] || '')).toLowerCase().indexOf(q) !== -1; }).sort();
-        hint.innerText = 'Gõ mã hoặc tên cửa hàng bị RỚT (không kịp lên xe). Cả cửa hàng sẽ được chuyển sang chuyến khác.';
+        hint.innerText = 'Gõ mã hoặc tên cửa hàng bị RỚT. Cả cửa hàng sẽ được chuyển sang chuyến khác.';
         if (!ids.length) { list.innerHTML = '<div class="end-hint">Không có cửa hàng nào' + (q ? ' khớp "' + escHtml_(q) + '"' : ' trong lịch hôm nay') + '.</div>'; return; }
         ids.slice(0, 40).forEach(function(id) {
           const info = map[id].map(function(tr) { return tr.trip + (tr.type ? ' (' + tr.type + ')' : ''); }).join(' · ');
@@ -5355,17 +5375,17 @@
         });
       } else if (dropStage === 'from') {
         filter.style.display = 'none';
-        hint.innerText = 'Cửa hàng ' + dropStore + ' đi từ 2 chuyến. Rớt khỏi chuyến nào?';
+        hint.innerHTML = 'Cửa hàng <b>' + escHtml_(dropStore) + '</b> hôm nay đi <b>2 chuyến</b>. Hàng của <b>chuyến nào</b> bị <b style="color:#dc2626">RỚT</b>? Chỉ chuyến được chọn bị chuyển đi, chuyến còn lại giữ nguyên.';
         (dropStoreMap()[dropStore] || []).forEach(function(tr) {
-          mkBtn('<b>' + escHtml_(tr.trip) + '</b><small>' + escHtml_(tripInfo(tr)) + '</small>', function() { dropFrom = tr.trip; dropStage = 'dest'; renderDrop(); });
+          mkBtn('<b>' + tripTitle(tr) + '</b><small>' + escHtml_('RỚT chuyến này' + (tripInfo(tr) ? ' · ' + tripInfo(tr) : '')) + '</small>', function() { dropFrom = tr.trip; dropStage = 'dest'; renderDrop(); });
         });
         mkBtn('<b>← Chọn lại cửa hàng</b>', function() { dropStage = 'store'; renderDrop(); });
       } else if (dropStage === 'dest') {
         filter.style.display = 'none';
-        hint.innerText = 'Cửa hàng ' + dropStore + ' đang ở chuyến ' + dropFrom + '. Chuyển sang chuyến nào?';
+        hint.innerHTML = 'Cửa hàng ' + escHtml_(dropStore) + ' đang ở ' + typeBadge_(tripTypeOf_(dropFrom)) + '<b>' + escHtml_(dropFrom) + '</b>. Chuyển sang chuyến nào?';
         ((tripPlan && tripPlan.trips) || []).filter(function(tr) { return String(tr.trip).toUpperCase() !== dropFrom.toUpperCase() && String(tr.trip).toUpperCase() !== TRIP_BACKUP_ID.toUpperCase(); })
           .sort(function(a, b) { return String(a.trip).localeCompare(String(b.trip)); })
-          .forEach(function(tr) { mkBtn('<b>' + escHtml_(tr.trip) + '</b><small>' + escHtml_(tripInfo(tr)) + '</small>', function() { dropSubmit(tr.trip); }); });
+          .forEach(function(tr) { mkBtn('<b>' + tripTitle(tr) + '</b><small>' + escHtml_(tripInfo(tr)) + '</small>', function() { dropSubmit(tr.trip); }); });
         if (dropFrom.toUpperCase() !== TRIP_BACKUP_ID.toUpperCase()) {
           mkBtn('<b>' + TRIP_BACKUP_ID + '</b><small>Chuyến backup (chuyến mới, in riêng 1 phiếu)</small>', function() { dropSubmit(TRIP_BACKUP_ID); });
         }
