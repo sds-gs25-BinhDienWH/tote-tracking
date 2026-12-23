@@ -1854,6 +1854,18 @@
           </div>
 
           <div class="ps-arch">
+            <div class="ps-arch-title">BIÊN BẢN BÀN GIAO BÁNH (TẠM, AD HOC)</div>
+            <div class="dr-range">
+              <div><label>Ngày (lấy xe, tài xế từ truck plan ngày này)</label><input id="cakeDate" type="date"></div>
+            </div>
+            <textarea id="cakeInput" class="ps-arch-q" rows="7" style="width:100%;font-family:monospace;font-size:12px" placeholder="Dán bảng từ Excel: Trip | Store | Itemcode | Itemname | Qty (Trip = mã xe T_05, có dòng tiêu đề hay không đều được)"></textarea>
+            <div class="export-row">
+              <button id="cakeBtn" class="btn ps-btn" onclick="exportCakeHandover()">XUẤT EXCEL BIÊN BẢN BÁNH</button>
+            </div>
+            <div id="cakeMsg" class="ps-sub"></div>
+          </div>
+
+          <div class="ps-arch">
             <div class="ps-arch-title">TRA CỨU PHIẾU ĐÃ LƯU</div>
             <div class="dr-range">
               <div><label>Từ ngày</label><input id="psaFrom" type="date"></div>
@@ -7946,6 +7958,167 @@
     }
     function exportArchivedSlipsExcel() {
       exportHandoverExcel(psArch.trips.filter(function(tr, i) { return psArch.checked[i]; }), '');
+    }
+
+    // ===== BIÊN BẢN BÀN GIAO BÁNH (tạm, ad hoc) =====
+    // Dán bảng Trip | Store | Itemcode | Itemname | Qty (Trip = mã xe như T_05 trong truck plan). Mỗi (xe, cửa hàng) = 1 sheet A4 dọc.
+    // Xe tài xế / biển số / nhà vận tải lấy từ getTraySlipData của ngày chọn (khớp theo cột Xe tải của lịch), tên cửa hàng từ lịch.
+    const CAKE_WH_ADDRESS = 'Lô IIIB2 - Trung tâm thương mại Bình Điền, Đường số 1, Khu phố 51, Phường Bình Đông, Thành Phố Hồ Chí Minh, Việt Nam';
+    function cakeParse_(text) {
+      const rows = [];
+      String(text || '').split(/\r?\n/).forEach(function(line) {
+        if (!line.trim()) return;
+        let p = line.split('\t');
+        if (p.length < 5) p = line.trim().split(/\s{2,}/);
+        if (p.length < 5) return;
+        const trip = p[0].trim().toUpperCase();
+        if (trip === 'TRIP') return;                       // dòng tiêu đề
+        const qty = parseInt(String(p[p.length - 1]).replace(/[^\d]/g, ''), 10);
+        if (!trip || !qty) return;
+        rows.push({ trip: trip, store: p[1].trim().toUpperCase(), code: p[2].trim(), name: p.slice(3, p.length - 1).join(' ').trim(), qty: qty });
+      });
+      return rows;
+    }
+    function cakeSheet_(wb, g, usedNames) {
+      let name = (g.trip + '_' + g.store).replace(/[\[\]\*\?:\/\\]/g, '-').slice(0, 28), k = 2; const base = name;
+      while (usedNames[name]) name = base.slice(0, 25) + '_' + (k++);
+      usedNames[name] = true;
+      const ws = wb.addWorksheet(name, { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1,
+        margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }, horizontalCentered: true }, views: [{ showGridLines: false }] });
+      [27, 23, 44, 20, 17, 30].forEach(function(w, i) { ws.getColumn(i + 1).width = w; });
+      const BLUE = 'FF1F4E79', MID = 'FF2F5597', LIGHT = 'FFD9E1F2', LAB = 'FFF2F2F2';
+      const edge = { style: 'thin', color: { argb: 'FF8EA9DB' } };
+      const F = function(sz, bold, color, italic) { return { name: 'Calibri', size: sz, bold: !!bold, italic: !!italic, color: color ? { argb: color } : undefined }; };
+      const al = function(h, wrap, v) { return { horizontal: h, vertical: v || 'middle', wrapText: !!wrap }; };
+      const fill = function(c) { return { type: 'pattern', pattern: 'solid', fgColor: { argb: c } }; };
+      const put = function(addr, v, font, align, bg) { const c = ws.getCell(addr); c.value = v; if (font) c.font = font; if (align) c.alignment = align; if (bg) c.fill = fill(bg); return c; };
+      const boxRow = function(r) { for (let c = 1; c <= 6; c++) ws.getRow(r).getCell(c).border = { top: edge, left: edge, bottom: edge, right: edge }; };
+      const band = function(r, text) { ws.getRow(r).height = 24; ws.mergeCells('A' + r + ':F' + r); put('A' + r, text, F(12, true, 'FFFFFFFF'), al('left'), BLUE); ws.getCell('A' + r).alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }; };
+
+      ws.getRow(1).height = 44;
+      ws.mergeCells('A1:B1'); put('A1', 'SAMSUNG SDS', F(30, true, 'FF000000'), al('left'));
+      ws.mergeCells('E1:F1'); put('E1', 'GS25', F(30, true, 'FF0099DD'), al('right'));
+      ws.getRow(2).height = 36; ws.mergeCells('A2:F2'); put('A2', 'BIÊN BẢN XÁC NHẬN NGOẠI QUAN & BÀN GIAO HÀNG HÓA', F(20, true, BLUE), al('center'));
+      ws.getRow(3).height = 18; ws.mergeCells('A3:F3'); put('A3', 'Warehouse – Driver Visual Inspection & Handover Record', F(11, false, 'FF595959', true), al('center'));
+      ws.getRow(4).height = 24; put('E4', 'Trip', F(14, true), al('left')); put('F4', g.trip, F(14, true), al('left'));
+      ws.getRow(5).height = 8;
+
+      band(6, '1. THÔNG TIN CÁC BÊN (KHO GIAO – TÀI XẾ NHẬN)');
+      const info = [
+        ['Tên kho / Bộ phận:', CAKE_WH_ADDRESS, 'Driver', g.driver],
+        ['Người giao hàng (Kho):', '', 'Truck ID', g.plate],
+        ['Mã NV / Chữ ký tắt:', '', 'Đơn vị vận tải:', g.carrier]
+      ];
+      info.forEach(function(x, i) {
+        const r = 7 + i;
+        ws.getRow(r).height = i === 0 ? 46 : 24;
+        ws.mergeCells('B' + r + ':D' + r);
+        put('A' + r, x[0], F(11, true, BLUE), al('left', true), LAB);
+        put('B' + r, x[1], F(11), al('left', true));
+        put('E' + r, x[2], F(11, true, BLUE), al('left', true), LAB);
+        put('F' + r, x[3] || '', F(11), al('left', true));
+        boxRow(r);
+      });
+      ws.getRow(10).height = 8;
+
+      band(11, '2. BẢNG KÊ CHI TIẾT & XÁC NHẬN CHẤT LƯỢNG NGOẠI QUAN');
+      ws.getRow(12).height = 26;
+      ['STT', 'Item (Mã SKU)', 'Item Name (Tên hàng hóa)', 'ĐVT', 'Qty (SL)', 'Ngoại quan / Chất lượng'].forEach(function(t2, i) {
+        const c = ws.getRow(12).getCell(i + 1); c.value = t2; c.font = F(11, true, 'FFFFFFFF'); c.alignment = al('center', true); c.fill = fill(MID);
+      });
+      boxRow(12);
+      const n = Math.max(3, g.items.length);
+      let total = 0;
+      for (let i = 0; i < n; i++) {
+        const r = 13 + i, it = g.items[i];
+        ws.getRow(r).height = 22;
+        put('A' + r, i + 1, F(11), al('center'));
+        if (it) {
+          total += it.qty;
+          put('B' + r, it.code, F(11), al('left')); ws.getCell('B' + r).numFmt = '@';
+          put('C' + r, it.name, F(11), al('left', true));
+          put('D' + r, 'Cái', F(11), al('center'));
+          put('E' + r, it.qty, F(11), al('right'));
+          put('F' + r, 'Đạt', F(11), al('center'));
+        }
+        boxRow(r);
+      }
+      const tr0 = 13 + n;
+      ws.getRow(tr0).height = 24; ws.mergeCells('A' + tr0 + ':C' + tr0);
+      put('D' + tr0, g.items.length + ' items', F(11, true, BLUE), al('center'), LIGHT);
+      put('E' + tr0, total, F(11, true, BLUE), al('right'), LIGHT);
+      put('F' + tr0, 'Đạt: ' + g.items.length, F(11, true, BLUE), al('center'), LIGHT);
+      ws.getCell('A' + tr0).fill = fill(LIGHT);
+      boxRow(tr0);
+      ws.getRow(tr0 + 1).height = 8;
+
+      const b3 = tr0 + 2;
+      band(b3, '3. GHI CHÚ & XÁC NHẬN CHỮ KÝ HAI BÊN');
+      const nr = b3 + 1;
+      ws.getRow(nr).height = 24; ws.mergeCells('B' + nr + ':F' + nr);
+      put('A' + nr, 'Ghi chú bàn giao:', F(11, true, BLUE), al('left'));
+      put('B' + nr, 'Hai bên đã kiểm tra ngoại quan thực tế trước khi xếp hàng lên xe. Hàng đảm bảo chất lượng còn nguyên vẹn không bị hư hại.', F(10, false, 'FF595959', true), al('left', true));
+      const sh = nr + 1, ss2 = nr + 2, sg = nr + 3, hint = nr + 4;
+      ws.getRow(sh).height = 28; ws.getRow(ss2).height = 26; ws.getRow(sg).height = 110;
+      ws.mergeCells('A' + sh + ':B' + ss2); put('A' + sh, 'ĐẠI DIỆN KHO (BÊN GIAO)', F(11, true, BLUE), al('center'), LIGHT);
+      ws.mergeCells('C' + sh + ':C' + ss2); put('C' + sh, 'TÀI XẾ (BÊN NHẬN)', F(11, true, BLUE), al('center'), LIGHT);
+      ws.mergeCells('D' + sh + ':F' + sh); put('D' + sh, 'ĐẠI DIỆN CỬA HÀNG', F(11, true, BLUE), al('center'), LIGHT);
+      put('D' + ss2, g.store, F(11, true, BLUE), al('left'), LIGHT);
+      ws.mergeCells('E' + ss2 + ':F' + ss2); put('E' + ss2, g.storeName || '', F(11, true, BLUE), al('left'), LIGHT);
+      ws.mergeCells('A' + sg + ':B' + sg); ws.mergeCells('D' + sg + ':F' + sg);
+      put('A' + sg, '(Ký, đóng dấu & ghi rõ họ tên)', F(9, false, 'FF595959', true), al('center', true, 'bottom'));
+      put('C' + sg, '(Ký & ghi rõ họ tên)', F(9, false, 'FF595959', true), al('center', true, 'bottom'));
+      put('D' + sg, '(Ký & ghi rõ họ tên)', F(9, false, 'FF595959', true), al('center', true, 'bottom'));
+      for (let r = sh; r <= sg; r++) boxRow(r);
+      ws.pageSetup.printArea = 'A1:F' + sg;
+    }
+    function exportCakeHandover() {
+      const msg = document.getElementById('cakeMsg'), btn = document.getElementById('cakeBtn');
+      const dateEl = document.getElementById('cakeDate');
+      if (!dateEl.value) dateEl.value = ymdLocal(new Date());
+      const rows = cakeParse_(document.getElementById('cakeInput').value);
+      if (!rows.length) { msg.textContent = 'Chưa có dòng hợp lệ (cần 5 cột: Trip, Store, Itemcode, Itemname, Qty).'; return; }
+      const groups = {}, order = [];
+      rows.forEach(function(x) {
+        const key = x.trip + '|' + x.store;
+        if (!groups[key]) { groups[key] = { trip: x.trip, store: x.store, items: [], driver: '', plate: '', carrier: '', storeName: '' }; order.push(key); }
+        const g = groups[key], ex = g.items.filter(function(i) { return i.code === x.code; })[0];
+        if (ex) ex.qty += x.qty; else g.items.push({ code: x.code, name: x.name, qty: x.qty });
+      });
+      btn.disabled = true; msg.textContent = 'Đang lấy xe / tài xế từ truck plan...';
+      new Promise(function(resolve, reject) {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getTraySlipData({ token: session.token, date: dateEl.value });
+      }).then(function(res) {
+        if (!res || !res.success) throw new Error((res && res.message) || 'Không tải được lịch chuyến');
+        const byTruck = {}, nameOf = {};
+        res.trips.forEach(function(tr) {
+          const tk = String(tr.truck || '').trim().toUpperCase();
+          if (tk && !byTruck[tk]) byTruck[tk] = tr;
+          tr.stores.forEach(function(st) { if (st.name && !nameOf[st.id]) nameOf[st.id] = st.name; });
+        });
+        const miss = {};
+        order.forEach(function(key) {
+          const g = groups[key], tr = byTruck[g.trip];
+          if (tr) { g.driver = tr.driver || ''; g.plate = tr.plate || ''; g.carrier = tr.carrier || ''; } else miss[g.trip] = true;
+          g.storeName = nameOf[g.store] || '';
+        });
+        const missList = Object.keys(miss);
+        return loadExcelJs().then(function(ExcelJS) {
+          const wb = new ExcelJS.Workbook(), used = {};
+          order.forEach(function(key) { cakeSheet_(wb, groups[key], used); });
+          return wb.xlsx.writeBuffer();
+        }).then(function(buf) {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+          a.download = 'BienBanBanh_' + dateEl.value.replace(/-/g, '') + '.xlsx';
+          document.body.appendChild(a); a.click();
+          setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+          msg.textContent = 'Đã xuất ' + order.length + ' biên bản.' + (missList.length ? ' Không thấy xe ' + missList.join(', ') + ' trong lịch ngày ' + dateEl.value + ' nên để trống tài xế / biển số / nhà vận tải.' : '');
+        });
+      }).catch(function(e) {
+        if (handleSessionError(e)) return;
+        msg.textContent = 'Không xuất được: ' + (e && e.message ? e.message : getErrorMessage(e));
+      }).then(function() { btn.disabled = false; });
     }
 
     // ===== Xuất Excel tổng rổ theo NGÀY và theo từng CHUYẾN (ADMIN, màn In phiếu) =====
