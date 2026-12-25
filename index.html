@@ -7964,6 +7964,15 @@
     // Dán bảng Trip | Store | Itemcode | Itemname | Qty (Trip = mã xe như T_05 trong truck plan). Mỗi (xe, cửa hàng) = 1 sheet A4 dọc.
     // Xe tài xế / biển số / nhà vận tải lấy từ getTraySlipData của ngày chọn (khớp theo cột Xe tải của lịch), tên cửa hàng từ lịch.
     const CAKE_WH_ADDRESS = 'Lô IIIB2 - Trung tâm thương mại Bình Điền, Đường số 1, Khu phố 51, Phường Bình Đông, Thành Phố Hồ Chí Minh, Việt Nam';
+    // Cột Store có thể là mã DO thay vì mã cửa hàng: cửa hàng franchise dạng VN9997 + 4 số cửa hàng + ... (VD VN99970399260504WH30 = VN0399),
+    // còn lại lấy VN + 4 số đầu (VD VN0350278520261221 = VN0350). Mã đúng 6 ký tự thì giữ nguyên.
+    function cakeStoreId_(raw) {
+      const s = String(raw || '').trim().toUpperCase();
+      let m = /^VN9997(\d{4})/.exec(s);
+      if (m && s.length > 6) return 'VN' + m[1];
+      m = /^VN(\d{4})/.exec(s);
+      return m ? 'VN' + m[1] : s;
+    }
     function cakeParse_(text) {
       const rows = [];
       String(text || '').split(/\r?\n/).forEach(function(line) {
@@ -7975,7 +7984,7 @@
         if (trip === 'TRIP') return;                       // dòng tiêu đề
         const qty = parseInt(String(p[p.length - 1]).replace(/[^\d]/g, ''), 10);
         if (!trip || !qty) return;
-        rows.push({ trip: trip, store: p[1].trim().toUpperCase(), code: p[2].trim(), name: p.slice(3, p.length - 1).join(' ').trim(), qty: qty });
+        rows.push({ trip: trip, store: cakeStoreId_(p[1]), code: p[2].trim(), name: p.slice(3, p.length - 1).join(' ').trim(), qty: qty });
       });
       return rows;
     }
