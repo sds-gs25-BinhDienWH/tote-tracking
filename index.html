@@ -7435,12 +7435,22 @@
     }
     // Tổng số khay nhà cung cấp (HCT/HD/JBF, từ file Plan booking) của 1 cửa hàng: có khay thì cửa hàng vẫn được in dù chưa có rổ.
     function slipExtraSum(st) { return Object.keys(st.extra || {}).reduce(function(a, k) { return a + (Number(st.extra[k]) || 0); }, 0); }
+    // Cửa hàng in trên phiếu (in + Excel): chỉ cửa hàng có rổ/khay, xếp theo SỐ cửa hàng từ nhỏ tới lớn (VN0005 trước VN0123),
+    // thêm SLIP_BLANK_STORES khung TRỐNG ở cuối để viết tay cửa hàng backup / bổ sung (blank = true: không điền số nào).
+    const SLIP_BLANK_STORES = 1;
+    function slipPrintStores(tr) {
+      const num = function(id) { const m = String(id || '').match(/(\d+)/); return m ? Number(m[1]) : Infinity; };
+      const list = tr.stores.filter(function(st) { return st.total > 0 || slipExtraSum(st) > 0; })
+        .sort(function(a, b) { return num(a.id) - num(b.id) || String(a.id).localeCompare(String(b.id)); });
+      for (let i = 0; i < SLIP_BLANK_STORES; i++) list.push({ id: '', name: '', qty: {}, extra: {}, total: 0, poChill: '', poFrozen: '', blank: true });
+      return list;
+    }
     function buildSlipHtml(tr, date) {
       const e = escHtml_;
       const d = String(date).split('-');
       const tc = slipCols(tr);
       const rowA = (SLIP_BLOCK_MM * 0.385).toFixed(2), rowB = (SLIP_BLOCK_MM * 0.23).toFixed(2);
-      const stores = tr.stores.filter(function(st) { return st.total > 0 || slipExtraSum(st) > 0; });
+      const stores = slipPrintStores(tr);
       const NC = 4 + tc.length + 2;
       const qw = ((100 - 3.4 - 20 - 19 - 8.5 - 7.5) / (tc.length + 1)).toFixed(2);
       let cols = '<col style="width:3.4%"><col style="width:20%"><col style="width:19%"><col style="width:8.5%">';
@@ -7465,7 +7475,7 @@
         let h = '<tbody class="slip-st"><tr style="height:' + rowA + 'mm"><td rowspan="3">' + (i + 1) + '</td>' +
           '<td rowspan="3" class="mch"><div class="mch-in"><b>' + e(st.id) + '</b><i>(Đóng dấu xác nhận)</i></div></td>' +
           '<td rowspan="3" class="po">' + po + '</td><td class="k">Kho giao</td>';
-        tc.forEach(function(c) { h += '<td class="q d">' + (c.kind ? (st.qty[c.kind] || 0) : ((st.extra || {})[c.xkey] || '')) + '</td>'; });
+        tc.forEach(function(c) { h += '<td class="q d">' + (st.blank ? '' : c.kind ? (st.qty[c.kind] || 0) : ((st.extra || {})[c.xkey] || '')) + '</td>'; });
         h += '<td class="q b"></td><td rowspan="3" class="ret"></td></tr>';       // cột Tổng tạm để trống (chưa tính, còn thêm nhà cung cấp)
         h += '<tr style="height:' + rowA + 'mm"><td class="k">CH trả</td>';
         tc.forEach(function() { h += '<td class="q d"></td>'; });
@@ -7856,7 +7866,7 @@
 
       // ---- mỗi cửa hàng 1 khung CAO CỐ ĐỊNH, 2 dòng: SL kho giao / SL CH trả ----
       // Trang 1 = 4 cửa hàng, các trang sau = 5 cửa hàng (ngắt trang tay). Tổng + ký tên chỉ ở trang cuối, không đủ chỗ thì sang trang riêng.
-      const stores = tr.stores.filter(function(st) { return st.total > 0 || slipExtraSum(st) > 0; });
+      const stores = slipPrintStores(tr);
       // Chiều cao khung TỰ TÍNH theo tỉ lệ in để đúng 5 cửa hàng lấp đầy 1 trang A4 ngang (cao in được ~550pt, lề rất nhỏ)
       const PAGE_PT = 550 / (ws.pageSetup.scale / 100), GAP_H = 6;
       const BLK = Math.floor((PAGE_PT - 24 - 5 * GAP_H - 10) / 5);
@@ -7880,6 +7890,7 @@
         put('D' + (r + 1), 'CH trả', F(12), al('center'));
         put('D' + last, 'Cửa hàng ghi chú:', F(12), al('center'));
         tc.forEach(function(c, j) {
+          if (st.blank) return;                                                         // khung trống (cửa hàng backup): để trống viết tay
           if (c.kind) { const v = q[c.kind] || 0; colSum[j] += v; put(L(5 + j) + r, v, F(20), al('center')); }
           else { const v = ((st.extra || {})[c.xkey] || 0); if (v) { colSum[j] += v; put(L(5 + j) + r, v, F(20), al('center')); } }      // khay HCT/HĐ/JBF từ file Plan booking
         });
